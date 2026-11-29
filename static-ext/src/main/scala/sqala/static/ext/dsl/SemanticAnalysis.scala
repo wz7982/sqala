@@ -2,7 +2,8 @@ package sqala.static.ext.dsl
 
 import sqala.ast.expr.*
 import sqala.ast.table.SqlJsonErrorBehavior
-import sqala.ir.{IrJsonQueryEmptyBehavior, IrJsonQueryErrorBehavior, IrJsonValueEmptyBehavior, IrJsonValueErrorBehavior}
+import sqala.ir.{IrExpr, IrJsonQueryEmptyBehavior, IrJsonQueryErrorBehavior, IrJsonValueEmptyBehavior, IrJsonValueErrorBehavior}
+import sqala.metadata.AsSqlExpr
 import sqala.static.dsl.*
 
 import scala.compiletime.error
@@ -115,7 +116,7 @@ object CanInJsonQueryError:
             Some(IrJsonQueryErrorBehavior.Default(x.expr))
 
     inline given fallback[E](using NotGiven[CanInJsonQueryError[E]]): CanInJsonQueryError[E] =
-        error("jsonQuery onError accepts errorOnError, nullOnError, emptyObjectOnError, emptyArrayOnError, or defaultOnError.")
+        error("The jsonQuery onError clause accepts errorOnError, nullOnError, emptyObjectOnError, emptyArrayOnError, or defaultOnError.")
 
 /**
  * Converts a unified `ON EMPTY` behavior to the `JSON_QUERY` IR
@@ -150,7 +151,7 @@ object CanInJsonQueryEmpty:
             Some(IrJsonQueryEmptyBehavior.Default(x.expr))
 
     inline given fallback[E](using NotGiven[CanInJsonQueryEmpty[E]]): CanInJsonQueryEmpty[E] =
-        error("jsonQuery onEmpty accepts errorOnEmpty, nullOnEmpty, emptyObjectOnEmpty, emptyArrayOnEmpty, or defaultOnEmpty.")
+        error("The jsonQuery onEmpty clause accepts errorOnEmpty, nullOnEmpty, emptyObjectOnEmpty, emptyArrayOnEmpty, or defaultOnEmpty.")
 
 /**
  * Converts a unified `ON ERROR` behavior to the `JSON_VALUE` IR
@@ -177,7 +178,7 @@ object CanInJsonValueError:
             Some(IrJsonValueErrorBehavior.Default(x.expr))
 
     inline given fallback[E](using NotGiven[CanInJsonValueError[E]]): CanInJsonValueError[E] =
-        error("jsonValue onError accepts errorOnError, nullOnError, or defaultOnError.")
+        error("The jsonValue onError clause accepts errorOnError, nullOnError, or defaultOnError.")
 
 /**
  * Converts a unified `ON EMPTY` behavior to the `JSON_VALUE` IR
@@ -204,7 +205,7 @@ object CanInJsonValueEmpty:
             Some(IrJsonValueEmptyBehavior.Default(x.expr))
 
     inline given fallback[E](using NotGiven[CanInJsonValueEmpty[E]]): CanInJsonValueEmpty[E] =
-        error("jsonValue onEmpty accepts errorOnEmpty, nullOnEmpty, or defaultOnEmpty.")
+        error("The jsonValue onEmpty clause accepts errorOnEmpty, nullOnEmpty, or defaultOnEmpty.")
 
 /**
  * Converts a unified `ON ERROR` behavior to the `JSON_EXISTS` AST
@@ -235,7 +236,7 @@ object CanInJsonExistsError:
             Some(SqlJsonExistsErrorBehavior.Unknown)
 
     inline given fallback[E](using NotGiven[CanInJsonExistsError[E]]): CanInJsonExistsError[E] =
-        error("jsonExists onError accepts errorOnError, trueOnError, falseOnError, or unknownOnError.")
+        error("The jsonExists onError clause accepts errorOnError, trueOnError, falseOnError, or unknownOnError.")
 
 /**
  * Converts a unified `ON ERROR` behavior to the JSON table AST
@@ -262,4 +263,21 @@ object CanInJsonTableError:
             Some(SqlJsonErrorBehavior.EmptyArray)
 
     inline given fallback[E](using NotGiven[CanInJsonTableError[E]]): CanInJsonTableError[E] =
-        error("jsonTable onError accepts errorOnError, emptyOnError, or emptyArrayOnError.")
+        error("The jsonTable onError clause accepts errorOnError, emptyOnError, or emptyArrayOnError.")
+
+/**
+ * Converts a value to the inline literal of a `defaultOnEmpty` or
+ * `defaultOnError` clause. The clause accepts only a value expression,
+ * not a column reference or a bound parameter, so the value is rendered
+ * inline.
+ */
+trait CanInJsonDefault[T]:
+    def convert(x: T): IrExpr
+
+object CanInJsonDefault:
+    given value[T](using a: AsSqlExpr[T]): CanInJsonDefault[T] with
+        def convert(x: T): IrExpr =
+            IrExpr.Native(a.asSqlExpr(x, true))
+
+    inline given fallback[T](using NotGiven[CanInJsonDefault[T]]): CanInJsonDefault[T] =
+        error("The defaultOnEmpty and defaultOnError clauses accept only a value expression.")

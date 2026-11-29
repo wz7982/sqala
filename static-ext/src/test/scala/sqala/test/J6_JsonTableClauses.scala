@@ -193,13 +193,13 @@ class J6_JsonTableClauses extends munit.FunSuite:
     test("json table clauses reject variants outside the position subset"):
         assert(
             compileErrors("""from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a", onError = trueOnError))))).map(t => t.a)""")
-                .contains("jsonQuery onError accepts errorOnError, nullOnError, emptyObjectOnError, emptyArrayOnError, or defaultOnError.")
+                .contains("The jsonQuery onError clause accepts errorOnError, nullOnError, emptyObjectOnError, emptyArrayOnError, or defaultOnError.")
         )
         assert(
             compileErrors("""from(jsonTable("{}", "$", columns((e = existsColumn("$.c", onError = nullOnError))))).map(t => t.e)""")
-                .contains("jsonExists onError accepts errorOnError, trueOnError, falseOnError, or unknownOnError.")
+                .contains("The jsonExists onError clause accepts errorOnError, trueOnError, falseOnError, or unknownOnError.")
         )
         assert(
             compileErrors("""from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a"))), onError = nullOnError)).map(t => t.a)""")
-                .contains("jsonTable onError accepts errorOnError, emptyOnError, or emptyArrayOnError.")
+                .contains("The jsonTable onError clause accepts errorOnError, emptyOnError, or emptyArrayOnError.")
         )

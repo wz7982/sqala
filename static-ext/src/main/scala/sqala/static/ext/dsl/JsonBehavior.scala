@@ -2,7 +2,6 @@ package sqala.static.ext.dsl
 
 import sqala.ast.expr.*
 import sqala.ir.IrExpr
-import sqala.static.dsl.*
 
 /**
  * The `ON EMPTY` behavior shared by `jsonValue`, `jsonQuery`, and JSON
@@ -71,14 +70,12 @@ def emptyArrayOnEmpty: JsonOnEmpty.EmptyArray.type =
     JsonOnEmpty.EmptyArray
 
 /**
- * `DEFAULT expr ON EMPTY`.
+ * `DEFAULT expr ON EMPTY`. The value is rendered as an inline literal,
+ * since the SQL `DEFAULT` clause accepts only constants, not column
+ * references or bound parameters.
  */
-def defaultOnEmpty[A, CL <: Int](x: A)(using
-    qc: QueryContext[CL],
-    a: AsExpr[A, CL],
-    kt: KindToTuple[a.K]
-): JsonOnEmpty.Default =
-    JsonOnEmpty.Default(a.asExpr(x).expr)
+def defaultOnEmpty[T](x: T)(using a: CanInJsonDefault[T]): JsonOnEmpty.Default =
+    JsonOnEmpty.Default(a.convert(x))
 
 /**
  * Omit the `ON ERROR` clause.
@@ -135,14 +132,12 @@ def unknownOnError: JsonOnError.Unknown.type =
     JsonOnError.Unknown
 
 /**
- * `DEFAULT expr ON ERROR`.
+ * `DEFAULT expr ON ERROR`. The value is rendered as an inline literal,
+ * since the SQL `DEFAULT` clause accepts only constants, not column
+ * references or bound parameters.
  */
-def defaultOnError[A, CL <: Int](x: A)(using
-    qc: QueryContext[CL],
-    a: AsExpr[A, CL],
-    kt: KindToTuple[a.K]
-): JsonOnError.Default =
-    JsonOnError.Default(a.asExpr(x).expr)
+def defaultOnError[T](x: T)(using a: CanInJsonDefault[T]): JsonOnError.Default =
+    JsonOnError.Default(a.convert(x))
 
 /**
  * `NULL ON NULL` for JSON construction functions.

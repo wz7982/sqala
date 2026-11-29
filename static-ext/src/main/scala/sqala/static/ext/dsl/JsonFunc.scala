@@ -268,11 +268,11 @@ object AsJsonObject:
                 h.asJsonObjects(x.head)
 
 /**
- * Converts expression and alias pairs into the `PASSING` argument list
+ * Converts expression and alias pairs into the `passing` argument list
  * of a JSON path expression.
  */
-@implicitAmbiguous("This value cannot be converted to a JSON PASSING argument.")
-@implicitNotFound("This value cannot be converted to a JSON PASSING argument.")
+@implicitAmbiguous("This value cannot be converted to a JSON passing argument.")
+@implicitNotFound("This value cannot be converted to a JSON passing argument.")
 trait AsJsonPassing[T]:
     /**
      * The combined kind tuple of the passing expressions.
@@ -311,7 +311,7 @@ object AsJsonPassing:
             def asPassingItems(x: (HA, String) *: T): List[IrJsonPassingItem] =
                 h.asPassingItems(x.head) ++ t.asPassingItems(x.tail)
 
-    given empty: Aux[EmptyTuple, EmptyTuple] =
+    given emptyTuple: Aux[EmptyTuple, EmptyTuple] =
         new AsJsonPassing[EmptyTuple]:
             type KS = EmptyTuple
 
