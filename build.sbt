@@ -3,7 +3,7 @@ import xerial.sbt.Sonatype.*
 lazy val commonSettings = Seq(
     scalaVersion := "3.9.0",
 
-    version := "0.9.0",
+    version := "0.9.1",
 
     organization := "cn.sqala",
 
