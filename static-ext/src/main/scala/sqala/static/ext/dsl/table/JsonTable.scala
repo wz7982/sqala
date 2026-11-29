@@ -1,7 +1,8 @@
 package sqala.static.ext.dsl.table
 
-import sqala.ast.expr.{SqlExpr, SqlType}
-import sqala.ir.{IrExpr, IrJsonColumn, IrTable}
+import sqala.ast.expr.*
+import sqala.ast.table.SqlJsonErrorBehavior
+import sqala.ir.{IrExpr, IrJsonColumn, IrJsonPassingItem, IrJsonQueryEmptyBehavior, IrJsonQueryErrorBehavior, IrTable}
 import sqala.static.dsl.*
 import sqala.static.dsl.table.*
 import sqala.util.NonEmptyList
@@ -29,19 +30,28 @@ final class JsonOrdinalColumn extends JsonColumn
  */
 final class JsonPathColumn[T](
     private[sqala] val path: String,
-    private[sqala] val `type`: SqlType
+    private[sqala] val `type`: SqlType,
+    private[sqala] val format: Option[SqlJsonOutputFormat],
+    private[sqala] val wrapper: Option[SqlJsonQueryWrapperBehavior],
+    private[sqala] val quotes: Option[SqlJsonQueryQuotesBehavior],
+    private[sqala] val onEmpty: Option[IrJsonQueryEmptyBehavior],
+    private[sqala] val onError: Option[IrJsonQueryErrorBehavior]
 ) extends JsonColumn
 
 /**
  * A column checking existence of a JSON value at a given path.
  */
-final class JsonExistsColumn(private[sqala] val path: String) extends JsonColumn
+final class JsonExistsColumn(
+    private[sqala] val path: String,
+    private[sqala] val onError: Option[SqlJsonExistsErrorBehavior]
+) extends JsonColumn
 
 /**
  * A nested path with its own column definitions.
  */
 final class JsonNestedColumns[N <: Tuple, V <: Tuple](
     private[sqala] val path: String,
+    private[sqala] val pathAlias: Option[String],
     private[sqala] val columns: V
 ) extends JsonColumn
 
@@ -91,10 +101,15 @@ object JsonColumnFlatten:
             def toJsonColumns(x: JsonPathColumn[T], cursor: Int): NonEmptyList[IrJsonColumn] =
                 NonEmptyList(
                     IrJsonColumn.Column(
-                        s"c$cursor", 
-                        x.`type`, 
-                        Some(IrExpr.Native(SqlExpr.InlinedLiteral(SqlExpr.StringLiteral(x.path))))
-                    ), 
+                        s"c$cursor",
+                        x.`type`,
+                        Some(IrExpr.Native(SqlExpr.InlinedLiteral(SqlExpr.StringLiteral(x.path)))),
+                        x.format,
+                        x.wrapper,
+                        x.quotes,
+                        x.onEmpty,
+                        x.onError
+                    ),
                     Nil
                 )
 
@@ -108,10 +123,11 @@ object JsonColumnFlatten:
             def toJsonColumns(x: JsonExistsColumn, cursor: Int): NonEmptyList[IrJsonColumn] =
                 NonEmptyList(
                     IrJsonColumn.Exists(
-                        s"c$cursor", 
-                        SqlType.Boolean, 
-                        Some(IrExpr.Native(SqlExpr.InlinedLiteral(SqlExpr.StringLiteral(x.path))))
-                    ), 
+                        s"c$cursor",
+                        SqlType.Boolean,
+                        Some(IrExpr.Native(SqlExpr.InlinedLiteral(SqlExpr.StringLiteral(x.path)))),
+                        x.onError
+                    ),
                     Nil
                 )
 
@@ -127,10 +143,10 @@ object JsonColumnFlatten:
             def toJsonColumns(x: JsonNestedColumns[N, V], cursor: Int): NonEmptyList[IrJsonColumn] =
                 NonEmptyList(
                     IrJsonColumn.Nested(
-                        IrExpr.Native(SqlExpr.InlinedLiteral(SqlExpr.StringLiteral(x.path))), 
-                        None, 
+                        IrExpr.Native(SqlExpr.InlinedLiteral(SqlExpr.StringLiteral(x.path))),
+                        x.pathAlias,
                         f.toJsonColumns(x.columns, cursor)
-                    ), 
+                    ),
                     Nil
                 )
 
@@ -184,7 +200,10 @@ object FromJson:
     def apply[N <: Tuple, V <: Tuple, OKS <: Tuple, CL <: Int](
         expr: IrExpr,
         path: String,
-        columns: JsonColumns[N, V]
+        pathAlias: Option[String],
+        columns: JsonColumns[N, V],
+        passingItems: List[IrJsonPassingItem],
+        onError: Option[SqlJsonErrorBehavior]
     )(using
         f: JsonColumnFlatten[V, CL],
         p: AsTableParam[f.R, CL],
@@ -195,8 +214,10 @@ object FromJson:
             false,
             expr,
             IrExpr.Native(SqlExpr.InlinedLiteral(SqlExpr.StringLiteral(path))),
-            None,
+            pathAlias,
+            passingItems,
             irColumns,
+            onError,
             Nil
         )
         new FromJson(

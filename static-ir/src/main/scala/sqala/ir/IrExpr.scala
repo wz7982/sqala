@@ -50,18 +50,40 @@ enum IrExpr:
     case ExtractFunc(unit: SqlTimeUnit, expr: IrExpr)
     case JsonSerializeFunc(expr: IrExpr)
     case JsonParseFunc(expr: IrExpr)
-    case JsonQueryFunc(expr: IrExpr, path: IrExpr)
-    case JsonValueFunc(expr: IrExpr, path: IrExpr)
-    case JsonExistsFunc(expr: IrExpr, path: IrExpr)
-    case JsonObjectFunc(items: List[IrJsonObjectItem])
-    case JsonArrayFunc(items: List[IrExpr])
+    case JsonQueryFunc(
+        expr: IrExpr,
+        path: IrExpr,
+        passingItems: List[IrJsonPassingItem],
+        wrapper: Option[SqlJsonQueryWrapperBehavior],
+        quotes: Option[SqlJsonQueryQuotesBehavior],
+        onEmpty: Option[IrJsonQueryEmptyBehavior],
+        onError: Option[IrJsonQueryErrorBehavior]
+    )
+    case JsonValueFunc(
+        expr: IrExpr,
+        path: IrExpr,
+        passingItems: List[IrJsonPassingItem],
+        output: Option[SqlJsonOutput],
+        onEmpty: Option[IrJsonValueEmptyBehavior],
+        onError: Option[IrJsonValueErrorBehavior]
+    )
+    case JsonExistsFunc(
+        expr: IrExpr,
+        path: IrExpr,
+        passingItems: List[IrJsonPassingItem],
+        onError: Option[SqlJsonExistsErrorBehavior]
+    )
+    case JsonObjectFunc(items: List[IrJsonObjectItem], nullConstructor: Option[SqlJsonNullConstructor])
+    case JsonArrayFunc(items: List[IrExpr], nullConstructor: Option[SqlJsonNullConstructor])
     case JsonObjectAggFunc(
         item: IrJsonObjectItem,
+        nullConstructor: Option[SqlJsonNullConstructor],
         filter: Option[IrExpr]
     )
     case JsonArrayAggFunc(
         value: IrExpr,
         orderBy: List[IrOrderingItem],
+        nullConstructor: Option[SqlJsonNullConstructor],
         filter: Option[IrExpr]
     )
     case CountAsteriskFunc(filter: Option[IrExpr])

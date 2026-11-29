@@ -14,3 +14,6 @@ class J4_ImplicitMessages extends munit.FunSuite:
 
     test("JsonColumnFlatten reports its conversion message"):
         check(compileErrors("summon[sqala.static.ext.dsl.table.JsonColumnFlatten[Thread, 0]]"), "This value cannot be converted to JSON table columns.")
+
+    test("AsJsonPassing reports its conversion message"):
+        check(compileErrors("summon[sqala.static.ext.dsl.AsJsonPassing[Thread]]"), "This value cannot be converted to a JSON PASSING argument.")
