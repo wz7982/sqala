@@ -57,7 +57,7 @@ lazy val staticExt = project.in(file("static-ext")).dependsOn(static).settings(c
 
 lazy val dynamic = project.in(file("dynamic")).dependsOn(core).settings(commonSettings).settings(name := "sqala-dynamic")
 
-lazy val jdbc = project.in(file("jdbc")).dependsOn(static, dynamic).settings(commonSettings).settings(
+lazy val jdbc = project.in(file("jdbc")).dependsOn(static, dynamic, staticExt % Test).settings(commonSettings).settings(
     name := "sqala-jdbc",
     Test / parallelExecution := false,
     libraryDependencies ++= Seq(

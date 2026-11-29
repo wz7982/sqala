@@ -68,6 +68,8 @@ object JStatus:
 
 case class JCustom(@primaryKey id: Int, st: JStatus, ost: Option[JStatus])
 
+case class JDoc(@primaryKey id: Int, doc: Json, odoc: Option[Json])
+
 /**
  * Shared fixtures for the JDBC integration suites. All suites run against
  * a local PostgreSQL and MySQL instance with a `sqala_test` database, and
@@ -194,3 +196,9 @@ object JdbcFixture:
      */
     def sameRows(actual: List[Array[Int]], expected: List[List[Int]]): Boolean =
         actual.map(_.toList) == expected
+
+    val pgJsonDdl: Seq[String] =
+        Seq(
+            "drop table if exists j_doc",
+            "create table j_doc(id int primary key, doc json, odoc json)"
+        )
