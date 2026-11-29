@@ -75,37 +75,41 @@ class SqlserverPrinter(override val standardEscapeStrings: Boolean) extends Stan
             printExpr(func)
 
     override def printOrderingItem(orderBy: SqlOrderingItem): Unit =
-        def printOrdering(ordering: SqlOrdering): Unit =
-            ordering match
-                case Asc => sqlBuilder.append("ASC")
-                case Desc => sqlBuilder.append("DESC")
+        orderBy match
+            case SqlOrderingItem.Expr(expr, ordering, nullsOrdering) =>
+                def printOrdering(ordering: SqlOrdering): Unit =
+                    ordering match
+                        case Asc => sqlBuilder.append("ASC")
+                        case Desc => sqlBuilder.append("DESC")
 
-        val order = orderBy.ordering match
-            case None | Some(Asc) => Asc
-            case _ => Desc
+                val order = ordering match
+                    case None | Some(Asc) => Asc
+                    case _ => Desc
 
-        val orderExpr =
-            SqlExpr.Case(
-                NonEmptyList(
-                    SqlCaseBranch(
-                        SqlExpr.Binary(orderBy.expr, SqlBinaryOperator.Is(false), SqlExpr.NullLiteral),
-                        SqlExpr.NumberLiteral(1)
-                    ),
-                    Nil
-                ),
-                Some(SqlExpr.NumberLiteral(0))
-            )
-            
-        (order, orderBy.nullsOrdering) match
-            case (_, None) | (Asc, Some(First)) | (Desc, Some(Last)) =>
-                printExpr(orderBy.expr)
-                sqlBuilder.append(" ")
-                printOrdering(order)
-            case (Asc, Some(Last)) | (Desc, Some(First)) =>
-                printExpr(orderExpr)
-                sqlBuilder.append(" ")
-                printOrdering(order)
-                sqlBuilder.append(", ")
-                printExpr(orderBy.expr)
-                sqlBuilder.append(" ")
-                printOrdering(order)
+                val orderExpr =
+                    SqlExpr.Case(
+                        NonEmptyList(
+                            SqlCaseBranch(
+                                SqlExpr.Binary(expr, SqlBinaryOperator.Is(false), SqlExpr.NullLiteral),
+                                SqlExpr.NumberLiteral(1)
+                            ),
+                            Nil
+                        ),
+                        Some(SqlExpr.NumberLiteral(0))
+                    )
+
+                (order, nullsOrdering) match
+                    case (_, None) | (Asc, Some(First)) | (Desc, Some(Last)) =>
+                        printExpr(expr)
+                        sqlBuilder.append(" ")
+                        printOrdering(order)
+                    case (Asc, Some(Last)) | (Desc, Some(First)) =>
+                        printExpr(orderExpr)
+                        sqlBuilder.append(" ")
+                        printOrdering(order)
+                        sqlBuilder.append(", ")
+                        printExpr(expr)
+                        sqlBuilder.append(" ")
+                        printOrdering(order)
+            case _ =>
+                super.printOrderingItem(orderBy)

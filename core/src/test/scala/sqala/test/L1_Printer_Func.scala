@@ -10,8 +10,8 @@ object FuncFixture:
     def num(n: Int): SqlExpr = SqlExpr.NumberLiteral(n)
     def str(s: String): SqlExpr = SqlExpr.StringLiteral(s)
     def nel[A](h: A, t: A*): NonEmptyList[A] = NonEmptyList(h, t.toList)
-    def ord(e: SqlExpr): SqlOrderingItem = SqlOrderingItem(e, None, None)
-    def ordAsc(e: SqlExpr): SqlOrderingItem = SqlOrderingItem(e, Some(SqlOrdering.Asc), None)
+    def ord(e: SqlExpr): SqlOrderingItem = SqlOrderingItem.Expr(e, None, None)
+    def ordAsc(e: SqlExpr): SqlOrderingItem = SqlOrderingItem.Expr(e, Some(SqlOrdering.Asc), None)
     def gt(e: SqlExpr, n: Int): SqlExpr = SqlExpr.Binary(e, SqlBinaryOperator.GreaterThan, num(n))
 
 class L1_Printer_Func extends munit.FunSuite:

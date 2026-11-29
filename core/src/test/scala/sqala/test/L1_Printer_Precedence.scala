@@ -3,7 +3,7 @@ package sqala.test
 import sqala.ast.expr.*
 import sqala.ast.order.{SqlOrdering, SqlOrderingItem}
 import sqala.ast.statement.{SqlQuery, SqlSelectItem}
-import sqala.ast.table.SqlTable
+import sqala.ast.table.{SqlGraphElementPredicatePart, SqlTable}
 import sqala.ast.token.SqlUnsafeCustomToken
 import sqala.ast.window.SqlWindow
 import sqala.parser.SqlParser
@@ -89,6 +89,7 @@ object PrecedenceFixture:
             "Like" -> SqlExpr.Like(a, str("s"), None, false),
             "SimilarTo" -> SqlExpr.SimilarTo(a, str("s"), None, false),
             "JsonTest" -> SqlExpr.JsonTest(a, None, None, false),
+            "GraphElementPredicate" -> SqlExpr.GraphElementPredicate(SqlGraphElementPredicatePart.Directed("a", false)),
             "Tuple" -> SqlExpr.Tuple(nel(a, b)),
             "QuantifiedComparison" -> SqlExpr.QuantifiedComparisonPredicate(
                 a, SqlQuantifiedComparisonOperator.Equal, SqlSubqueryQuantifier.Any, sub
@@ -99,7 +100,7 @@ object PrecedenceFixture:
             "Func" -> SqlExpr.GeneralFunc(None, "ABS", List(a), Nil, Nil, None),
             "Window" -> SqlExpr.Window(
                 SqlExpr.GeneralFunc(None, "SUM", List(a), Nil, Nil, None),
-                SqlWindow.Inlined(None, Nil, List(SqlOrderingItem(b, Some(SqlOrdering.Asc), None)), None)
+                SqlWindow.Inlined(None, Nil, List(SqlOrderingItem.Expr(b, Some(SqlOrdering.Asc), None)), None)
             )
         )
 
@@ -253,14 +254,14 @@ class L1_Printer_Precedence extends munit.FunSuite:
             val e = SqlExpr.QuantifiedComparisonPredicate(col("a"), op, SqlSubqueryQuantifier.Any, QueryFixture.simple)
             assertEquals(e.precedence, op.precedence, op.toString)
 
-    test("the predicate tier is exactly these seven cases"):
+    test("the predicate tier is exactly these eight cases"):
         val predicates = all
             .filter((n, e) => e.precedence == SqlBinaryOperator.Equal.precedence &&
                 caseName(n) != "Binary" && caseName(n) != "Unary")
             .map((n, _) => caseName(n))
         assertEquals(
             predicates.sorted,
-            List("Between", "ExistsPredicate", "In", "JsonTest", "Like",
+            List("Between", "ExistsPredicate", "GraphElementPredicate", "In", "JsonTest", "Like",
                 "QuantifiedComparisonPredicate", "SimilarTo").sorted
         )
 
@@ -268,7 +269,7 @@ class L1_Printer_Precedence extends munit.FunSuite:
         val nonAtomic = Set(
             "Binary(Plus)", "Binary(Times)", "Binary(Equal)", "Binary(And)", "Binary(Or)", "Binary(Concat)",
             "Unary(Not)", "Unary(Negative)", "In", "Between", "Like", "SimilarTo", "JsonTest",
-            "QuantifiedComparison", "Exists"
+            "GraphElementPredicate", "QuantifiedComparison", "Exists"
         )
         val wrong = all.filterNot((n, _) => nonAtomic.contains(n)).filterNot((_, e) => e.precedence == 100)
         assertEquals(wrong.map((n, _) => n), Nil)
@@ -429,3 +430,33 @@ class L1_Printer_Precedence extends munit.FunSuite:
             createSql(_.printExpr(SqlExpr.In(custom, SqlInRightOperand.Values(nel(num(1))), false))),
             """("a" OP "b") IN (1)"""
         )
+
+    test("graph and row pattern terms carry precedence on the AST"):
+        import sqala.ast.table.*
+        val vertex = SqlGraphPatternTerm.Vertex(None, None, None)
+        assertEquals(SqlGraphPatternTerm.Union(vertex, vertex).precedence, 10)
+        assertEquals(SqlGraphPatternTerm.Alternation(vertex, vertex).precedence, 10)
+        assertEquals(SqlGraphPatternTerm.Concatenation(vertex, vertex).precedence, 20)
+        assertEquals(SqlGraphPatternTerm.Quantified(vertex, SqlGraphQuantifier.Asterisk).precedence, 30)
+        assertEquals(vertex.precedence, 40)
+
+        assertEquals(SqlGraphLabel.Union(SqlGraphLabel.Percent, SqlGraphLabel.Percent).precedence, 10)
+        assertEquals(SqlGraphLabel.Conjunction(SqlGraphLabel.Percent, SqlGraphLabel.Percent).precedence, 20)
+        assertEquals(SqlGraphLabel.Negation(SqlGraphLabel.Percent).precedence, 30)
+        assertEquals(SqlGraphLabel.Percent.precedence, 40)
+
+        val label = SqlGraphSimplifiedTerm.Label("L")
+        assertEquals(SqlGraphSimplifiedTerm.Union(label, label).precedence, 10)
+        assertEquals(SqlGraphSimplifiedTerm.Alternation(label, label).precedence, 10)
+        assertEquals(SqlGraphSimplifiedTerm.Concatenation(label, label).precedence, 20)
+        assertEquals(SqlGraphSimplifiedTerm.Conjunction(label, label).precedence, 30)
+        assertEquals(SqlGraphSimplifiedTerm.Quantified(label, SqlGraphQuantifier.Asterisk).precedence, 40)
+        assertEquals(SqlGraphSimplifiedTerm.Questioned(label).precedence, 40)
+        assertEquals(SqlGraphSimplifiedTerm.Negation(label).precedence, 50)
+        assertEquals(SqlGraphSimplifiedTerm.Override(SqlGraphSimplifiedDirection.Left, label).precedence, 50)
+        assertEquals(label.precedence, 60)
+
+        val rowVariable = SqlRowPatternTerm.Pattern("A", None)
+        assertEquals(SqlRowPatternTerm.Union(rowVariable, rowVariable, None).precedence, 10)
+        assertEquals(SqlRowPatternTerm.Concatenation(rowVariable, rowVariable, None).precedence, 20)
+        assertEquals(rowVariable.precedence, 30)

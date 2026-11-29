@@ -1,5 +1,6 @@
 package sqala.test
 
+import sqala.ast.expr.SqlExpr
 import sqala.parser.SqlParser
 
 /**
@@ -99,7 +100,31 @@ object SqlCorpus:
         "lead-ignore-nulls" -> """SELECT LEAD("a", 1, 0) IGNORE NULLS OVER (ORDER BY "b" ASC) FROM "t"""",
         "first-value-ignore-nulls" -> """SELECT FIRST_VALUE("a") IGNORE NULLS OVER (ORDER BY "b" ASC) FROM "t"""",
         "last-value-respect-nulls" -> """SELECT LAST_VALUE("a") RESPECT NULLS OVER (ORDER BY "b" ASC) FROM "t"""",
-        "nth-value-from-first-ignore-nulls" -> """SELECT NTH_VALUE("a", 2) FROM FIRST IGNORE NULLS OVER (ORDER BY "b" ASC) FROM "t""""
+        "nth-value-from-first-ignore-nulls" -> """SELECT NTH_VALUE("a", 2) FROM FIRST IGNORE NULLS OVER (ORDER BY "b" ASC) FROM "t"""",
+        "graph-table-minimal" -> """SELECT "x" FROM GRAPH_TABLE("g" MATCH ("a") COLUMNS("x"))""",
+        "graph-table-edge" -> """SELECT "x" FROM GRAPH_TABLE("g" MATCH ("a") -["e" IS "L"]-> ("b") COLUMNS("x"))""",
+        "graph-table-colon-label" -> """SELECT "x" FROM GRAPH_TABLE("g" MATCH ("a" : "Person") COLUMNS("x"))""",
+        "graph-table-bidirectional" -> """SELECT "x" FROM GRAPH_TABLE("g" MATCH ("a") <->["e"]- ("b") COLUMNS("x"))""",
+        "graph-table-search-prefix" -> """SELECT "x" FROM GRAPH_TABLE("g" MATCH "p" = ANY SHORTEST ("a") -["e"]-> ("b") COLUMNS("x"))""",
+        "graph-table-mode-prefix" -> """SELECT "x" FROM GRAPH_TABLE("g" MATCH TRAIL PATHS ("a") -["e"]-> ("b") COLUMNS("x"))""",
+        "graph-table-keep" -> """SELECT "x" FROM GRAPH_TABLE("g" MATCH ("a") KEEP SHORTEST 2 GROUPS COLUMNS("x"))""",
+        "graph-table-parenthesized" -> """SELECT "x" FROM GRAPH_TABLE("g" MATCH ("s" = WALK ("a") -["e"]-> ("b") WHERE "x" > 0) COLUMNS("x"))""",
+        "graph-table-simplified-union" -> """SELECT "x" FROM GRAPH_TABLE("g" MATCH ("a") -/"knows" | "follows"/-> ("b") COLUMNS("x"))""",
+        "graph-table-simplified-quantified" -> """SELECT "x" FROM GRAPH_TABLE("g" MATCH ("a") ~/("knows" & "follows")*/~ ("b") COLUMNS("x"))""",
+        "graph-table-no-columns" -> """SELECT "x" FROM GRAPH_TABLE("g" MATCH ("a"))""",
+        "graph-table-export-all-bare" -> """SELECT "x" FROM GRAPH_TABLE("g" MATCH ("a") COLUMNS("x") EXPORT ALL SINGLETONS)""",
+        "graph-table-path-singular" -> """SELECT "x" FROM GRAPH_TABLE("g" MATCH TRAIL PATH ("a") COLUMNS("x"))""",
+        "graph-predicate-directed" -> """SELECT "a" FROM "t" WHERE "e" IS DIRECTED""",
+        "graph-predicate-not-labeled" -> """SELECT "a" FROM "t" WHERE "e" IS NOT LABELED "L"""",
+        "graph-predicate-source" -> """SELECT "a" FROM "t" WHERE "v" IS SOURCE OF "e"""",
+        "graph-predicate-destination" -> """SELECT "a" FROM "t" WHERE "v" IS NOT DESTINATION OF "e"""",
+        "graph-predicate-bound" -> """SELECT "a" FROM "t" WHERE "e" IS BOUND AS "b"""",
+        "graph-predicate-all-different" -> """SELECT "a" FROM "t" WHERE ALL_DIFFERENT("a", "b")""",
+        "graph-predicate-same" -> """SELECT "a" FROM "t" WHERE SAME("a", "b")""",
+        "graph-predicate-property-exists" -> """SELECT "a" FROM "t" WHERE PROPERTY_EXISTS("e", "p")""",
+        "graph-path-order" -> """SELECT ARRAY_AGG("a" ORDER BY PATH ORDER DESC) FROM "t"""",
+        "graph-value-functions" -> """SELECT ELEMENT_ID("e"), MATCHNUM(), PATH_NAME(), ELEMENT_NUMBER("e"), PATH_LENGTH("p"), BINDING_COUNT("e") FROM "t"""",
+        "graph-binding-count-filter" -> """SELECT BINDING_COUNT("e") FILTER (WHERE "x" > 0) FROM "t""""
     )
 
 class J1_Parser_Corpus extends munit.FunSuite:
@@ -135,3 +160,29 @@ class J1_Parser_Corpus extends munit.FunSuite:
         val ast = SqlParser.parseQuery("""SELECT "a" FROM "t" ORDER BY "a"""")
         val printed = createSql(_.printQuery(ast))
         assert(printed.contains("""    "a" ASC"""), printed)
+
+    test("graph value and aggregate functions reuse GeneralFunc"):
+        val cases = List(
+            """ELEMENT_ID("e")""" -> "ELEMENT_ID",
+            """MATCHNUM()""" -> "MATCHNUM",
+            """PATH_NAME()""" -> "PATH_NAME",
+            """ELEMENT_NUMBER("e")""" -> "ELEMENT_NUMBER",
+            """PATH_LENGTH("p")""" -> "PATH_LENGTH",
+            """BINDING_COUNT("e")""" -> "BINDING_COUNT"
+        )
+        for (sql, name) <- cases do
+            SqlParser.parseExpr(sql) match
+                case SqlExpr.GeneralFunc(_, n, _, _, _, _) => assertEquals(n, name)
+                case other => fail(s"$name parsed as $other, expected GeneralFunc")
+
+    test("graph function predicates use dedicated nodes"):
+        val cases = List(
+            """ALL_DIFFERENT("a", "b")""",
+            """SAME("a", "b")""",
+            """PROPERTY_EXISTS("e", "p")"""
+        )
+        for sql <- cases do
+            assert(
+                SqlParser.parseExpr(sql).isInstanceOf[SqlExpr.GraphElementPredicate],
+                s"$sql did not parse to GraphElementPredicate"
+            )

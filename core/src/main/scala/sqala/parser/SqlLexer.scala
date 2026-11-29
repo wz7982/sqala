@@ -206,7 +206,7 @@ final class SqlLexer(source: String):
                 else
                     advance()
                     Token.Symbol("|")
-            case '(' | ')' | '[' | ']' | '{' | '}' | ',' | '.' | '*' | '+' | '-' | '/' | '%' | '=' | '^' | '$' | '?' | '&' | '~' =>
+            case '(' | ')' | '[' | ']' | '{' | '}' | ',' | '.' | '*' | '+' | '-' | '/' | '%' | '=' | '^' | '$' | '?' | '&' | '~' | ':' =>
                 advance()
                 Token.Symbol(c.toString)
             case _ =>

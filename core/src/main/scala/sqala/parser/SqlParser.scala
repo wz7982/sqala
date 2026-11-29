@@ -239,8 +239,26 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
             SqlExpr.Binary(left, SqlBinaryOperator.IsDistinctFrom(withNot), parseConcat())
         else if consumeKeyword("JSON") then
             parseJsonTest(left, withNot)
+        else if consumeKeyword("DIRECTED") then
+            SqlExpr.GraphElementPredicate(SqlGraphElementPredicatePart.Directed(elementReference(left), withNot))
+        else if consumeKeyword("LABELED") then
+            SqlExpr.GraphElementPredicate(SqlGraphElementPredicatePart.Labeled(elementReference(left), parseGraphLabel(), withNot))
+        else if consumeKeyword("SOURCE") then
+            expectKeyword("OF")
+            SqlExpr.GraphElementPredicate(SqlGraphElementPredicatePart.SourceOf(elementReference(left), expectName(), withNot))
+        else if consumeKeyword("DESTINATION") then
+            expectKeyword("OF")
+            SqlExpr.GraphElementPredicate(SqlGraphElementPredicatePart.DestinationOf(elementReference(left), expectName(), withNot))
+        else if consumeKeyword("BOUND") then
+            val variable = if consumeKeyword("AS") then Some(expectName()) else None
+            SqlExpr.GraphElementPredicate(SqlGraphElementPredicatePart.Bound(elementReference(left), variable, withNot))
         else
-            failExpected("NULL, TRUE, FALSE, DISTINCT FROM, or JSON after IS")
+            failExpected("NULL, TRUE, FALSE, DISTINCT FROM, JSON, DIRECTED, LABELED, SOURCE OF, DESTINATION OF, or BOUND after IS")
+
+    private def elementReference(expr: SqlExpr): String =
+        expr match
+            case SqlExpr.Column(None, name) => name
+            case _ => failExpected("an element variable name")
 
     private def parseJsonTest(left: SqlExpr, withNot: Boolean): SqlExpr =
         val nodeType =
@@ -588,6 +606,20 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
             parseNthValueBody()
         else if upper == "LAG" || upper == "LEAD" || upper == "FIRST_VALUE" || upper == "LAST_VALUE" then
             parseNullsTreatmentBody(name)
+        else if upper == "ALL_DIFFERENT" then
+            val elements = parseNameList()
+            expectSymbol(")")
+            SqlExpr.GraphElementPredicate(SqlGraphElementPredicatePart.AllDifferent(elements))
+        else if upper == "SAME" then
+            val elements = parseNameList()
+            expectSymbol(")")
+            SqlExpr.GraphElementPredicate(SqlGraphElementPredicatePart.Same(elements))
+        else if upper == "PROPERTY_EXISTS" then
+            val element = expectName()
+            expectSymbol(",")
+            val property = expectName()
+            expectSymbol(")")
+            SqlExpr.GraphElementPredicate(SqlGraphElementPredicatePart.PropertyExists(element, property))
         else
             parseGeneralBody(name)
 
@@ -769,19 +801,28 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
         items.toList
 
     private def parseOrderingItem(): SqlOrderingItem =
-        val expr = parseOr()
-        val ordering =
-            if consumeKeyword("ASC") then Some(SqlOrdering.Asc)
-            else if consumeKeyword("DESC") then Some(SqlOrdering.Desc)
-            else None
-        val nullsOrdering =
-            if consumeKeyword("NULLS") then
-                if consumeKeyword("FIRST") then Some(SqlNullsOrdering.First)
-                else if consumeKeyword("LAST") then Some(SqlNullsOrdering.Last)
-                else failExpected("FIRST or LAST after NULLS")
-            else
-                None
-        SqlOrderingItem(expr, ordering, nullsOrdering)
+        if isKeyword("PATH") && isKeywordAt(1, "ORDER") then
+            advance()
+            advance()
+            val ordering =
+                if consumeKeyword("ASC") then Some(SqlOrdering.Asc)
+                else if consumeKeyword("DESC") then Some(SqlOrdering.Desc)
+                else None
+            SqlOrderingItem.PathOrder(ordering)
+        else
+            val expr = parseOr()
+            val ordering =
+                if consumeKeyword("ASC") then Some(SqlOrdering.Asc)
+                else if consumeKeyword("DESC") then Some(SqlOrdering.Desc)
+                else None
+            val nullsOrdering =
+                if consumeKeyword("NULLS") then
+                    if consumeKeyword("FIRST") then Some(SqlNullsOrdering.First)
+                    else if consumeKeyword("LAST") then Some(SqlNullsOrdering.Last)
+                    else failExpected("FIRST or LAST after NULLS")
+                else
+                    None
+            SqlOrderingItem.Expr(expr, ordering, nullsOrdering)
 
     private def parseExprList(): NonEmptyList[SqlExpr] =
         val head = parseOr()
@@ -2128,13 +2169,13 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
     private def parseRowPatternOr(): SqlRowPatternTerm =
         var left = parseRowPatternThen()
         while consumeSymbol("|") do
-            left = SqlRowPatternTerm.Or(left, parseRowPatternThen(), None)
+            left = SqlRowPatternTerm.Union(left, parseRowPatternThen(), None)
         left
 
     private def parseRowPatternThen(): SqlRowPatternTerm =
         var left = parseRowPatternTerm()
         while isRowPatternTermStart() do
-            left = SqlRowPatternTerm.Then(left, parseRowPatternTerm(), None)
+            left = SqlRowPatternTerm.Concatenation(left, parseRowPatternTerm(), None)
         left
 
     private def parseRowPatternTerm(): SqlRowPatternTerm =
@@ -2193,10 +2234,10 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
                 SqlRowPatternTerm.Exclusion(inner, Some(quantifier))
             case SqlRowPatternTerm.Permute(terms, _) =>
                 SqlRowPatternTerm.Permute(terms, Some(quantifier))
-            case SqlRowPatternTerm.Then(left, right, _) =>
-                SqlRowPatternTerm.Then(left, right, Some(quantifier))
-            case SqlRowPatternTerm.Or(left, right, _) =>
-                SqlRowPatternTerm.Or(left, right, Some(quantifier))
+            case SqlRowPatternTerm.Concatenation(left, right, _) =>
+                SqlRowPatternTerm.Concatenation(left, right, Some(quantifier))
+            case SqlRowPatternTerm.Union(left, right, _) =>
+                SqlRowPatternTerm.Union(left, right, Some(quantifier))
 
     private def parseRowPatternQuantifier(): Option[SqlRowPatternQuantifier] =
         if consumeSymbol("*") then
@@ -2307,12 +2348,17 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
         expectKeyword("MATCH")
         val matchMode = parseGraphMatchMode()
         val patterns = parseGraphPatterns()
+        val keep = if consumeKeyword("KEEP") then Some(parseGraphPathPrefix()) else None
         val where = if consumeKeyword("WHERE") then Some(parseOr()) else None
         val rowsMode = parseGraphRowsMode()
-        expectKeyword("COLUMNS")
-        expectSymbol("(")
-        val columns = parseSelectItems()
-        expectSymbol(")")
+        val columns =
+            if consumeKeyword("COLUMNS") then
+                expectSymbol("(")
+                val items = parseSelectItems()
+                expectSymbol(")")
+                items.toList
+            else
+                Nil
         val exportMode = parseGraphExportMode()
         expectSymbol(")")
         val alias = parseOptionalTableAlias()
@@ -2322,6 +2368,7 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
             name,
             matchMode,
             patterns,
+            keep,
             where,
             rowsMode,
             columns,
@@ -2368,7 +2415,8 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
                 Some(name)
             else
                 None
-        SqlGraphPattern(name, parseGraphPatternTerm())
+        val prefix = parseGraphPathPrefixOpt()
+        SqlGraphPattern(name, prefix, parseGraphPatternTerm())
 
     private def isGraphNameBinding(): Boolean =
         current match
@@ -2386,7 +2434,7 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
                 left = SqlGraphPatternTerm.Alternation(left, parseGraphPatternAnd())
             else if isSymbol("|") then
                 advance()
-                left = SqlGraphPatternTerm.Or(left, parseGraphPatternAnd())
+                left = SqlGraphPatternTerm.Union(left, parseGraphPatternAnd())
             else
                 continue = false
         left
@@ -2394,7 +2442,7 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
     private def parseGraphPatternAnd(): SqlGraphPatternTerm =
         var left = parseGraphPatternPrimary()
         while isGraphTermStart() do
-            left = SqlGraphPatternTerm.And(left, parseGraphPatternPrimary())
+            left = SqlGraphPatternTerm.Concatenation(left, parseGraphPatternPrimary())
         left
 
     private def isGraphTermStart(): Boolean =
@@ -2408,15 +2456,32 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
             false
 
     private def isGraphGroupedPatternStart(): Boolean =
-        isSymbol("(") && (isSymbolAt(1, "(") || isGraphEdgeStartAt(1))
+        isSymbol("(") && (
+            isSymbolAt(1, "(") ||
+            isGraphEdgeStartAt(1) ||
+            isGraphSubpathBindingAt(1) ||
+            isGraphPathPrefixStartAt(1)
+        )
+
+    private def isGraphSubpathBindingAt(n: Int): Boolean =
+        peekToken(n) match
+            case Token.Identifier(_, _) => isSymbolAt(n + 1, "=")
+            case _ => false
+
+    private def isGraphSimplifiedStartAt(n: Int): Boolean =
+        if isSymbolAt(n, "-") || isSymbolAt(n, "~") then
+            isSymbolAt(n + 1, "/")
+        else if isSymbolAt(n, "<") then
+            (isSymbolAt(n + 1, "-") || isSymbolAt(n + 1, "~")) && isSymbolAt(n + 2, "/")
+        else
+            false
 
     private def parseGraphPatternPrimary(): SqlGraphPatternTerm =
         val base =
-            if isGraphGroupedPatternStart() then
-                expectSymbol("(")
-                val term = parseGraphPatternTerm()
-                expectSymbol(")")
-                term
+            if isGraphSimplifiedStartAt(0) then
+                SqlGraphPatternTerm.Simplified(parseGraphSimplifiedPattern())
+            else if isGraphGroupedPatternStart() then
+                parseGraphParenthesized()
             else if isGraphEdgeStartAt(0) then
                 parseGraphEdge()
             else
@@ -2424,6 +2489,24 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
         parseGraphQuantifier() match
             case Some(quantifier) => SqlGraphPatternTerm.Quantified(base, quantifier)
             case None => base
+
+    private def parseGraphParenthesized(): SqlGraphPatternTerm =
+        expectSymbol("(")
+        val subpathVariable =
+            if isGraphSubpathBindingAt(0) then
+                val name = expectName()
+                expectSymbol("=")
+                Some(name)
+            else
+                None
+        val prefix = parseGraphPathPrefixOpt()
+        val term = parseGraphPatternTerm()
+        val where = if consumeKeyword("WHERE") then Some(parseOr()) else None
+        expectSymbol(")")
+        if subpathVariable.isEmpty && prefix.isEmpty && where.isEmpty then
+            term
+        else
+            SqlGraphPatternTerm.Parenthesized(subpathVariable, prefix, term, where)
 
     private def parseGraphVertex(): SqlGraphPatternTerm =
         expectSymbol("(")
@@ -2433,7 +2516,10 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
                     Some(expectName())
                 case _ =>
                     None
-        val label = if consumeKeyword("IS") then Some(parseGraphLabel()) else None
+        val label =
+            if consumeKeyword("IS") then Some(parseGraphLabel())
+            else if consumeSymbol(":") then Some(parseGraphLabel())
+            else None
         val where = if consumeKeyword("WHERE") then Some(parseOr()) else None
         expectSymbol(")")
         SqlGraphPatternTerm.Vertex(name, label, where)
@@ -2447,7 +2533,10 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
                     Some(expectName())
                 case _ =>
                     None
-        val label = if consumeKeyword("IS") then Some(parseGraphLabel()) else None
+        val label =
+            if consumeKeyword("IS") then Some(parseGraphLabel())
+            else if consumeSymbol(":") then Some(parseGraphLabel())
+            else None
         val where = if consumeKeyword("WHERE") then Some(parseOr()) else None
         expectSymbol("]")
         val rightSymbol = parseGraphSymbol()
@@ -2455,7 +2544,8 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
 
     private def parseGraphSymbol(): SqlGraphSymbol =
         if consumeSymbol("<") then
-            if consumeSymbol("-") then SqlGraphSymbol.LeftArrow
+            if consumeSymbol("-") then
+                if consumeSymbol(">") then SqlGraphSymbol.LeftRightArrow else SqlGraphSymbol.LeftArrow
             else if consumeSymbol("~") then SqlGraphSymbol.LeftTildeArrow
             else failExpected("'-' or '~' after '<'")
         else if consumeSymbol("-") then
@@ -2468,13 +2558,13 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
     private def parseGraphLabel(): SqlGraphLabel =
         var left = parseGraphLabelAnd()
         while consumeSymbol("|") do
-            left = SqlGraphLabel.Or(left, parseGraphLabelAnd())
+            left = SqlGraphLabel.Union(left, parseGraphLabelAnd())
         left
 
     private def parseGraphLabelAnd(): SqlGraphLabel =
         var left = parseGraphLabelPrimary()
         while consumeSymbol("&") do
-            left = SqlGraphLabel.And(left, parseGraphLabelPrimary())
+            left = SqlGraphLabel.Conjunction(left, parseGraphLabelPrimary())
         left
 
     private def parseGraphLabelPrimary(): SqlGraphLabel =
@@ -2484,7 +2574,7 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
             expectSymbol("(")
             val label = parseGraphLabel()
             expectSymbol(")")
-            SqlGraphLabel.Not(label)
+            SqlGraphLabel.Negation(label)
         else if consumeSymbol("(") then
             val label = parseGraphLabel()
             expectSymbol(")")
@@ -2513,6 +2603,198 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
                     case None => failInvalid("graph pattern quantifier", "expected a quantity")
         else
             None
+
+    private def parseGraphPathPrefixOpt(): Option[SqlGraphPathPrefix] =
+        if isGraphPathPrefixStartAt(0) then Some(parseGraphPathPrefix()) else None
+
+    private def isGraphPathPrefixStartAt(n: Int): Boolean =
+        isKeywordAt(n, "WALK") || isKeywordAt(n, "TRAIL") || isKeywordAt(n, "SIMPLE") ||
+        isKeywordAt(n, "ACYCLIC") || isKeywordAt(n, "ALL") || isKeywordAt(n, "ANY") ||
+        isKeywordAt(n, "SHORTEST")
+
+    private def parseGraphPathPrefix(): SqlGraphPathPrefix =
+        if consumeKeyword("WALK") then
+            SqlGraphPathPrefix.Mode(SqlGraphPathMode.Walk, parseGraphPathOrPaths())
+        else if consumeKeyword("TRAIL") then
+            SqlGraphPathPrefix.Mode(SqlGraphPathMode.Trail, parseGraphPathOrPaths())
+        else if consumeKeyword("SIMPLE") then
+            SqlGraphPathPrefix.Mode(SqlGraphPathMode.Simple, parseGraphPathOrPaths())
+        else if consumeKeyword("ACYCLIC") then
+            SqlGraphPathPrefix.Mode(SqlGraphPathMode.Acyclic, parseGraphPathOrPaths())
+        else if consumeKeyword("ALL") then
+            val shortest = consumeKeyword("SHORTEST")
+            val (mode, paths) = parseGraphModeAndPaths()
+            if shortest then SqlGraphPathPrefix.AllShortest(mode, paths)
+            else SqlGraphPathPrefix.All(mode, paths)
+        else if consumeKeyword("ANY") then
+            if consumeKeyword("SHORTEST") then
+                val (mode, paths) = parseGraphModeAndPaths()
+                SqlGraphPathPrefix.AnyShortest(mode, paths)
+            else
+                val count = parseGraphPathCountOpt()
+                val (mode, paths) = parseGraphModeAndPaths()
+                SqlGraphPathPrefix.Any(count, mode, paths)
+        else if consumeKeyword("SHORTEST") then
+            val count = parseGraphPathCountOpt()
+            val (mode, paths) = parseGraphModeAndPaths()
+            if consumeKeyword("GROUP") || consumeKeyword("GROUPS") then
+                SqlGraphPathPrefix.ShortestGroups(count, mode, paths)
+            else
+                count match
+                    case Some(c) => SqlGraphPathPrefix.Shortest(c, mode, paths)
+                    case None => failExpected("a count after SHORTEST")
+        else
+            failExpected("a graph path pattern prefix")
+
+    private def parseGraphPathOrPaths(): Boolean =
+        consumeKeyword("PATH") || consumeKeyword("PATHS")
+
+    private def parseGraphPathModeOpt(): Option[SqlGraphPathMode] =
+        if consumeKeyword("WALK") then Some(SqlGraphPathMode.Walk)
+        else if consumeKeyword("TRAIL") then Some(SqlGraphPathMode.Trail)
+        else if consumeKeyword("SIMPLE") then Some(SqlGraphPathMode.Simple)
+        else if consumeKeyword("ACYCLIC") then Some(SqlGraphPathMode.Acyclic)
+        else None
+
+    private def parseGraphModeAndPaths(): (Option[SqlGraphPathMode], Boolean) =
+        val mode = parseGraphPathModeOpt()
+        val paths = parseGraphPathOrPaths()
+        (mode, paths)
+
+    private def parseGraphPathCountOpt(): Option[SqlExpr] =
+        current match
+            case Token.NumberLiteral(value) =>
+                advance()
+                Some(SqlExpr.NumberLiteral(value))
+            case _ =>
+                None
+
+    private def parseGraphSimplifiedPattern(): SqlGraphSimplifiedPattern =
+        val open =
+            if consumeSymbol("<") then
+                if consumeSymbol("-") then
+                    expectSymbol("/")
+                    "leftArrow"
+                else if consumeSymbol("~") then
+                    expectSymbol("/")
+                    "leftTilde"
+                else
+                    failExpected("'-' or '~' after '<' in simplified path pattern")
+            else if consumeSymbol("~") then
+                expectSymbol("/")
+                "tilde"
+            else if consumeSymbol("-") then
+                expectSymbol("/")
+                "dash"
+            else
+                failExpected("a simplified path pattern delimiter")
+        val contents = parseGraphSimplifiedUnion()
+        expectSymbol("/")
+        val close =
+            if consumeSymbol("-") then
+                if consumeSymbol(">") then "rightArrow" else "dash"
+            else if consumeSymbol("~") then
+                if consumeSymbol(">") then "rightTilde" else "tilde"
+            else
+                failExpected("'-' or '~' after '/' in simplified path pattern")
+        val direction = (open, close) match
+            case ("leftArrow", "dash") => SqlGraphSimplifiedDirection.Left
+            case ("leftArrow", "rightArrow") => SqlGraphSimplifiedDirection.LeftOrRight
+            case ("leftTilde", "tilde") => SqlGraphSimplifiedDirection.LeftOrUndirected
+            case ("tilde", "tilde") => SqlGraphSimplifiedDirection.Undirected
+            case ("tilde", "rightTilde") => SqlGraphSimplifiedDirection.UndirectedOrRight
+            case ("dash", "rightArrow") => SqlGraphSimplifiedDirection.Right
+            case ("dash", "dash") => SqlGraphSimplifiedDirection.AnyDirection
+            case _ => failInvalid("simplified path pattern", "mismatched delimiters")
+        SqlGraphSimplifiedPattern(direction, contents)
+
+    private def parseGraphSimplifiedUnion(): SqlGraphSimplifiedTerm =
+        var left = parseGraphSimplifiedConcatenation()
+        var continue = true
+        while continue do
+            if isSymbol("|") && isSymbolAt(1, "+") && isSymbolAt(2, "|") then
+                advance()
+                advance()
+                advance()
+                left = SqlGraphSimplifiedTerm.Alternation(left, parseGraphSimplifiedConcatenation())
+            else if isSymbol("|") then
+                advance()
+                left = SqlGraphSimplifiedTerm.Union(left, parseGraphSimplifiedConcatenation())
+            else
+                continue = false
+        left
+
+    private def parseGraphSimplifiedConcatenation(): SqlGraphSimplifiedTerm =
+        var left = parseGraphSimplifiedConjunction()
+        while isGraphSimplifiedConcatStart() do
+            left = SqlGraphSimplifiedTerm.Concatenation(left, parseGraphSimplifiedConjunction())
+        left
+
+    private def isGraphSimplifiedConcatStart(): Boolean =
+        current match
+            case Token.Identifier(_, _) => true
+            case _ =>
+                isSymbol("(") || isSymbol("!") || isSymbol("<") || isSymbol("~") || isSymbol("-")
+
+    private def parseGraphSimplifiedConjunction(): SqlGraphSimplifiedTerm =
+        var left = parseGraphSimplifiedQuantified()
+        while consumeSymbol("&") do
+            left = SqlGraphSimplifiedTerm.Conjunction(left, parseGraphSimplifiedQuantified())
+        left
+
+    private def parseGraphSimplifiedQuantified(): SqlGraphSimplifiedTerm =
+        val base = parseGraphSimplifiedOverride()
+        if consumeSymbol("?") then
+            SqlGraphSimplifiedTerm.Questioned(base)
+        else
+            parseGraphQuantifier() match
+                case Some(quantifier) => SqlGraphSimplifiedTerm.Quantified(base, quantifier)
+                case None => base
+
+    private def parseGraphSimplifiedOverride(): SqlGraphSimplifiedTerm =
+        if isSymbol("<") || isSymbol("~") || isSymbol("-") || isSymbol("!") then
+            parseGraphSimplifiedPrefixed()
+        else
+            val inner = parseGraphSimplifiedPrimary()
+            if consumeSymbol(">") then SqlGraphSimplifiedTerm.Override(SqlGraphSimplifiedDirection.Right, inner)
+            else inner
+
+    private def parseGraphSimplifiedPrefixed(): SqlGraphSimplifiedTerm =
+        if consumeSymbol("!") then
+            SqlGraphSimplifiedTerm.Negation(parseGraphSimplifiedPrimary())
+        else
+            val prefix =
+                if consumeSymbol("<") then
+                    if consumeSymbol("~") then "leftTilde" else "left"
+                else if consumeSymbol("~") then
+                    "tilde"
+                else
+                    expectSymbol("-")
+                    "dash"
+            val inner = parseGraphSimplifiedOverrideInner()
+            val hasSuffix = consumeSymbol(">")
+            (prefix, hasSuffix) match
+                case ("left", false) => SqlGraphSimplifiedTerm.Override(SqlGraphSimplifiedDirection.Left, inner)
+                case ("left", true) => SqlGraphSimplifiedTerm.Override(SqlGraphSimplifiedDirection.LeftOrRight, inner)
+                case ("tilde", false) => SqlGraphSimplifiedTerm.Override(SqlGraphSimplifiedDirection.Undirected, inner)
+                case ("tilde", true) => SqlGraphSimplifiedTerm.Override(SqlGraphSimplifiedDirection.UndirectedOrRight, inner)
+                case ("leftTilde", false) => SqlGraphSimplifiedTerm.Override(SqlGraphSimplifiedDirection.LeftOrUndirected, inner)
+                case ("dash", false) => SqlGraphSimplifiedTerm.Override(SqlGraphSimplifiedDirection.AnyDirection, inner)
+                case _ => failInvalid("simplified path pattern", "invalid direction override")
+
+    private def parseGraphSimplifiedOverrideInner(): SqlGraphSimplifiedTerm =
+        if isSymbol("<") || isSymbol("~") || isSymbol("-") || isSymbol("!") then
+            parseGraphSimplifiedPrefixed()
+        else
+            parseGraphSimplifiedPrimary()
+
+    private def parseGraphSimplifiedPrimary(): SqlGraphSimplifiedTerm =
+        if consumeSymbol("(") then
+            val contents = parseGraphSimplifiedUnion()
+            expectSymbol(")")
+            SqlGraphSimplifiedTerm.Parenthesized(contents)
+        else
+            SqlGraphSimplifiedTerm.Label(expectName())
 
     private def parseGraphRowsMode(): Option[SqlGraphRowsMode] =
         if consumeKeyword("ONE") then
@@ -2552,11 +2834,15 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
         if consumeKeyword("EXPORT") then
             if consumeKeyword("ALL") then
                 expectKeyword("SINGLETONS")
-                expectKeyword("EXCEPT")
-                expectSymbol("(")
-                val names = parseNameList()
-                expectSymbol(")")
-                Some(SqlGraphExportMode.AllSingletons(names))
+                val except =
+                    if consumeKeyword("EXCEPT") then
+                        expectSymbol("(")
+                        val names = parseColumnNameList()
+                        expectSymbol(")")
+                        names
+                    else
+                        Nil
+                Some(SqlGraphExportMode.AllSingletons(except))
             else if consumeKeyword("SINGLETONS") then
                 expectSymbol("(")
                 val names = parseNameList()

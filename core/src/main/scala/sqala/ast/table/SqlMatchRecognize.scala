@@ -196,7 +196,7 @@ enum SqlRowPatternQuantifier:
 /**
  * A row pattern term, optionally quantified.
  */
-enum SqlRowPatternTerm(val quantifier: Option[SqlRowPatternQuantifier]):
+enum SqlRowPatternTerm(val quantifier: Option[SqlRowPatternQuantifier], val precedence: Int):
     /**
      * A named pattern variable.
      *
@@ -205,7 +205,7 @@ enum SqlRowPatternTerm(val quantifier: Option[SqlRowPatternQuantifier]):
     case Pattern(
         name: String,
         override val quantifier: Option[SqlRowPatternQuantifier]
-    ) extends SqlRowPatternTerm(quantifier)
+    ) extends SqlRowPatternTerm(quantifier, 30)
 
     /**
      * Start anchor.
@@ -214,7 +214,7 @@ enum SqlRowPatternTerm(val quantifier: Option[SqlRowPatternQuantifier]):
      */
     case Circumflex(
         override val quantifier: Option[SqlRowPatternQuantifier]
-    ) extends SqlRowPatternTerm(quantifier)
+    ) extends SqlRowPatternTerm(quantifier, 30)
 
     /**
      * End anchor.
@@ -223,7 +223,7 @@ enum SqlRowPatternTerm(val quantifier: Option[SqlRowPatternQuantifier]):
      */
     case Dollar(
         override val quantifier: Option[SqlRowPatternQuantifier]
-    ) extends SqlRowPatternTerm(quantifier)
+    ) extends SqlRowPatternTerm(quantifier, 30)
 
     /**
      * Exclusion of a pattern term.
@@ -233,7 +233,7 @@ enum SqlRowPatternTerm(val quantifier: Option[SqlRowPatternQuantifier]):
     case Exclusion(
         term: SqlRowPatternTerm,
         override val quantifier: Option[SqlRowPatternQuantifier]
-    ) extends SqlRowPatternTerm(quantifier)
+    ) extends SqlRowPatternTerm(quantifier, 30)
 
     /**
      * Permutation of pattern terms.
@@ -243,29 +243,29 @@ enum SqlRowPatternTerm(val quantifier: Option[SqlRowPatternQuantifier]):
     case Permute(
         terms: NonEmptyList[SqlRowPatternTerm],
         override val quantifier: Option[SqlRowPatternQuantifier]
-    ) extends SqlRowPatternTerm(quantifier)
+    ) extends SqlRowPatternTerm(quantifier, 30)
 
     /**
      * Concatenation (sequence) of two pattern terms.
      *
      * Renders as `term term [quantifier]`.
      */
-    case Then(
+    case Concatenation(
         left: SqlRowPatternTerm,
         right: SqlRowPatternTerm,
         override val quantifier: Option[SqlRowPatternQuantifier]
-    ) extends SqlRowPatternTerm(quantifier)
+    ) extends SqlRowPatternTerm(quantifier, 20)
 
     /**
-     * Alternation of two pattern terms.
+     * Union of two pattern terms.
      *
      * Renders as `term | term [quantifier]`.
      */
-    case Or(
+    case Union(
         left: SqlRowPatternTerm,
         right: SqlRowPatternTerm,
         override val quantifier: Option[SqlRowPatternQuantifier]
-    ) extends SqlRowPatternTerm(quantifier)
+    ) extends SqlRowPatternTerm(quantifier, 10)
 
 /**
  * A `DEFINE` item in `MATCH_RECOGNIZE`.

@@ -41,11 +41,11 @@ enum SqlGraphRowsMode:
  */
 enum SqlGraphExportMode:
     /**
-     * Export all singletons except the given patterns.
+     * Export all singletons, optionally excepting the given patterns.
      *
-     * Renders as `EXPORT ALL SINGLETONS EXCEPT (pattern [, ...])`.
+     * Renders as `EXPORT ALL SINGLETONS [EXCEPT (pattern [, ...])]`.
      */
-    case AllSingletons(exceptPatterns: NonEmptyList[String])
+    case AllSingletons(exceptPatterns: List[String])
 
     /**
      * Export only the given singletons.
@@ -132,17 +132,18 @@ enum SqlGraphDifferentMode:
 /**
  * A graph pattern within a `GRAPH_TABLE` expression.
  *
- * Renders as `["name" = ] term`.
+ * Renders as `["name" = ] [prefix] term`.
  */
 case class SqlGraphPattern(
     name: Option[String],
+    prefix: Option[SqlGraphPathPrefix],
     term: SqlGraphPatternTerm
 )
 
 /**
  * A graph pattern term describing vertices, edges, and their relationships.
  */
-enum SqlGraphPatternTerm:
+enum SqlGraphPatternTerm(val precedence: Int):
     /**
      * A quantified pattern term.
      *
@@ -151,7 +152,7 @@ enum SqlGraphPatternTerm:
     case Quantified(
         term: SqlGraphPatternTerm,
         quantifier: SqlGraphQuantifier
-    )
+    ) extends SqlGraphPatternTerm(30)
 
     /**
      * A vertex pattern term.
@@ -162,7 +163,7 @@ enum SqlGraphPatternTerm:
         name: Option[String],
         label: Option[SqlGraphLabel],
         where: Option[SqlExpr]
-    )
+    ) extends SqlGraphPatternTerm(40)
 
     /**
      * An edge pattern term.
@@ -175,27 +176,27 @@ enum SqlGraphPatternTerm:
         label: Option[SqlGraphLabel],
         where: Option[SqlExpr],
         rightSymbol: SqlGraphSymbol
-    )
+    ) extends SqlGraphPatternTerm(40)
 
     /**
-     * Conjunction of two pattern terms.
+     * Concatenation of two pattern terms.
      *
      * Renders as `term term` separated by a space.
      */
-    case And(
+    case Concatenation(
         left: SqlGraphPatternTerm,
         right: SqlGraphPatternTerm
-    )
+    ) extends SqlGraphPatternTerm(20)
 
     /**
-     * Disjunction of two pattern terms.
+     * Union of two pattern terms.
      *
      * Renders as `term | term`.
      */
-    case Or(
+    case Union(
         left: SqlGraphPatternTerm,
         right: SqlGraphPatternTerm
-    )
+    ) extends SqlGraphPatternTerm(10)
 
     /**
      * Alternation of two pattern terms.
@@ -205,48 +206,68 @@ enum SqlGraphPatternTerm:
     case Alternation(
         left: SqlGraphPatternTerm,
         right: SqlGraphPatternTerm
-    )
+    ) extends SqlGraphPatternTerm(10)
+
+    /**
+     * A parenthesized path pattern expression.
+     *
+     * Renders as `([subpath = ] [prefix] term [WHERE expr])`.
+     */
+    case Parenthesized(
+        subpathVariable: Option[String],
+        prefix: Option[SqlGraphPathPrefix],
+        term: SqlGraphPatternTerm,
+        where: Option[SqlExpr]
+    ) extends SqlGraphPatternTerm(40)
+
+    /**
+     * A simplified path pattern expression written as a regular expression
+     * of edge labels.
+     *
+     * Renders as the simplified delimiter form, e.g. `/-contents-/`.
+     */
+    case Simplified(pattern: SqlGraphSimplifiedPattern) extends SqlGraphPatternTerm(40)
 
 /**
  * A graph label used in vertex and edge patterns.
  *
  * Preceded by `IS` in the pattern term rendering.
  */
-enum SqlGraphLabel:
+enum SqlGraphLabel(val precedence: Int):
     /**
      * A named label.
      *
      * Renders as `"name"`.
      */
-    case Label(name: String)
+    case Label(name: String) extends SqlGraphLabel(40)
 
     /**
      * Wildcard label (any label).
      *
      * Renders as `%`.
      */
-    case Percent
+    case Percent extends SqlGraphLabel(40)
 
     /**
      * Negated label.
      *
      * Renders as `!(label)`.
      */
-    case Not(label: SqlGraphLabel)
+    case Negation(label: SqlGraphLabel) extends SqlGraphLabel(30)
 
     /**
      * Conjunction of two labels.
      *
      * Renders as `label & label`.
      */
-    case And(left: SqlGraphLabel, right: SqlGraphLabel)
+    case Conjunction(left: SqlGraphLabel, right: SqlGraphLabel) extends SqlGraphLabel(20)
 
     /**
-     * Disjunction of two labels.
+     * Union of two labels.
      *
      * Renders as `label | label`.
      */
-    case Or(left: SqlGraphLabel, right: SqlGraphLabel)
+    case Union(left: SqlGraphLabel, right: SqlGraphLabel) extends SqlGraphLabel(10)
 
 /**
  * A quantifier for graph pattern terms.
@@ -332,3 +353,281 @@ enum SqlGraphSymbol:
      * Renders as `~>`.
      */
     case RightTildeArrow
+
+    /**
+     * Bidirectional arrow.
+     *
+     * Renders as `<->`.
+     */
+    case LeftRightArrow
+
+/**
+ * A path mode restricting how a path may traverse graph elements.
+ */
+enum SqlGraphPathMode:
+    /**
+     * Walk mode: elements may repeat.
+     *
+     * Renders as `WALK`.
+     */
+    case Walk
+
+    /**
+     * Trail mode: edges may not repeat.
+     *
+     * Renders as `TRAIL`.
+     */
+    case Trail
+
+    /**
+     * Simple mode: vertices may not repeat.
+     *
+     * Renders as `SIMPLE`.
+     */
+    case Simple
+
+    /**
+     * Acyclic mode: no cycles.
+     *
+     * Renders as `ACYCLIC`.
+     */
+    case Acyclic
+
+/**
+ * A path pattern prefix: a path mode prefix or a path search prefix.
+ */
+enum SqlGraphPathPrefix:
+    /**
+     * A path mode prefix.
+     *
+     * Renders as `WALK|TRAIL|SIMPLE|ACYCLIC [PATHS]`.
+     */
+    case Mode(mode: SqlGraphPathMode, withPaths: Boolean)
+
+    /**
+     * All path search.
+     *
+     * Renders as `ALL [mode] [PATHS]`.
+     */
+    case All(mode: Option[SqlGraphPathMode], withPaths: Boolean)
+
+    /**
+     * Any path search.
+     *
+     * Renders as `ANY [count] [mode] [PATHS]`.
+     */
+    case Any(count: Option[SqlExpr], mode: Option[SqlGraphPathMode], withPaths: Boolean)
+
+    /**
+     * All shortest path search.
+     *
+     * Renders as `ALL SHORTEST [mode] [PATHS]`.
+     */
+    case AllShortest(mode: Option[SqlGraphPathMode], withPaths: Boolean)
+
+    /**
+     * Any shortest path search.
+     *
+     * Renders as `ANY SHORTEST [mode] [PATHS]`.
+     */
+    case AnyShortest(mode: Option[SqlGraphPathMode], withPaths: Boolean)
+
+    /**
+     * Counted shortest path search.
+     *
+     * Renders as `SHORTEST count [mode] [PATHS]`.
+     */
+    case Shortest(count: SqlExpr, mode: Option[SqlGraphPathMode], withPaths: Boolean)
+
+    /**
+     * Counted shortest group search.
+     *
+     * Renders as `SHORTEST [count] [mode] [PATHS] GROUPS`.
+     */
+    case ShortestGroups(count: Option[SqlExpr], mode: Option[SqlGraphPathMode], withPaths: Boolean)
+
+/**
+ * A direction used by simplified path pattern expressions, both for the
+ * outer defaulting delimiters and for inner direction overrides.
+ */
+enum SqlGraphSimplifiedDirection:
+    /**
+     * Left-pointing.
+     */
+    case Left
+
+    /**
+     * Undirected.
+     */
+    case Undirected
+
+    /**
+     * Right-pointing.
+     */
+    case Right
+
+    /**
+     * Left or undirected.
+     */
+    case LeftOrUndirected
+
+    /**
+     * Undirected or right.
+     */
+    case UndirectedOrRight
+
+    /**
+     * Left or right.
+     */
+    case LeftOrRight
+
+    /**
+     * Any direction.
+     */
+    case AnyDirection
+
+/**
+ * The contents of a simplified path pattern expression: a regular
+ * expression of edge labels.
+ */
+enum SqlGraphSimplifiedTerm(val precedence: Int):
+    /**
+     * A label name.
+     *
+     * Renders as `"name"`.
+     */
+    case Label(name: String) extends SqlGraphSimplifiedTerm(60)
+
+    /**
+     * A parenthesized contents.
+     *
+     * Renders as `(contents)`.
+     */
+    case Parenthesized(contents: SqlGraphSimplifiedTerm) extends SqlGraphSimplifiedTerm(60)
+
+    /**
+     * A negated primary.
+     *
+     * Renders as `!contents`.
+     */
+    case Negation(contents: SqlGraphSimplifiedTerm) extends SqlGraphSimplifiedTerm(50)
+
+    /**
+     * A direction override.
+     *
+     * Renders as the override markers around the contents.
+     */
+    case Override(direction: SqlGraphSimplifiedDirection, contents: SqlGraphSimplifiedTerm) extends SqlGraphSimplifiedTerm(50)
+
+    /**
+     * A conjunction of two contents.
+     *
+     * Renders as `left & right`.
+     */
+    case Conjunction(left: SqlGraphSimplifiedTerm, right: SqlGraphSimplifiedTerm) extends SqlGraphSimplifiedTerm(30)
+
+    /**
+     * A concatenation of two contents.
+     *
+     * Renders as `left right`.
+     */
+    case Concatenation(left: SqlGraphSimplifiedTerm, right: SqlGraphSimplifiedTerm) extends SqlGraphSimplifiedTerm(20)
+
+    /**
+     * A quantified contents.
+     *
+     * Renders as `contents quantifier`.
+     */
+    case Quantified(contents: SqlGraphSimplifiedTerm, quantifier: SqlGraphQuantifier) extends SqlGraphSimplifiedTerm(40)
+
+    /**
+     * A questioned contents.
+     *
+     * Renders as `contents?`.
+     */
+    case Questioned(contents: SqlGraphSimplifiedTerm) extends SqlGraphSimplifiedTerm(40)
+
+    /**
+     * A union of two terms.
+     *
+     * Renders as `term | term`.
+     */
+    case Union(left: SqlGraphSimplifiedTerm, right: SqlGraphSimplifiedTerm) extends SqlGraphSimplifiedTerm(10)
+
+    /**
+     * A multiset alternation of two terms.
+     *
+     * Renders as `term |+| term`.
+     */
+    case Alternation(left: SqlGraphSimplifiedTerm, right: SqlGraphSimplifiedTerm) extends SqlGraphSimplifiedTerm(10)
+
+/**
+ * A simplified path pattern expression with its outer defaulting direction.
+ *
+ * Renders as the delimiter pair determined by the direction around the
+ * contents, e.g. `/-contents-/`.
+ */
+case class SqlGraphSimplifiedPattern(
+    direction: SqlGraphSimplifiedDirection,
+    contents: SqlGraphSimplifiedTerm
+)
+
+/**
+ * The predicate part of a graph element predicate.
+ */
+enum SqlGraphElementPredicatePart:
+    /**
+     * Tests whether an edge is directed.
+     *
+     * Renders as `element IS [NOT] DIRECTED`.
+     */
+    case Directed(element: String, withNot: Boolean)
+
+    /**
+     * Tests whether an element satisfies a label expression.
+     *
+     * Renders as `element IS [NOT] LABELED label`.
+     */
+    case Labeled(element: String, label: SqlGraphLabel, withNot: Boolean)
+
+    /**
+     * Tests whether a vertex is the source of an edge.
+     *
+     * Renders as `element IS [NOT] SOURCE OF edge`.
+     */
+    case SourceOf(element: String, edge: String, withNot: Boolean)
+
+    /**
+     * Tests whether a vertex is the destination of an edge.
+     *
+     * Renders as `element IS [NOT] DESTINATION OF edge`.
+     */
+    case DestinationOf(element: String, edge: String, withNot: Boolean)
+
+    /**
+     * Tests whether an element variable has any bindings.
+     *
+     * Renders as `element IS [NOT] BOUND [AS variable]`.
+     */
+    case Bound(element: String, variable: Option[String], withNot: Boolean)
+
+    /**
+     * Tests whether all elements are distinct.
+     *
+     * Renders as `ALL_DIFFERENT(element [, ...])`.
+     */
+    case AllDifferent(elements: NonEmptyList[String])
+
+    /**
+     * Tests whether all elements are the same.
+     *
+     * Renders as `SAME(element [, ...])`.
+     */
+    case Same(elements: NonEmptyList[String])
+
+    /**
+     * Tests whether an element has a property.
+     *
+     * Renders as `PROPERTY_EXISTS(element, property)`.
+     */
+    case PropertyExists(element: String, property: String)

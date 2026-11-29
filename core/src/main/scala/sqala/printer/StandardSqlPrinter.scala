@@ -491,6 +491,8 @@ trait StandardSqlPrinter:
                 printExistsPredicateExpr(existsPredicate)
             case quantifiedComparisonPredicate: SqlExpr.QuantifiedComparisonPredicate =>
                 printQuantifiedComparisonPredicateExpr(quantifiedComparisonPredicate)
+            case SqlExpr.GraphElementPredicate(part) =>
+                printGraphElementPredicate(part)
             case grouping: SqlExpr.Grouping =>
                 printGroupingExpr(grouping)
             case identFunc: SqlExpr.IdentFunc =>
@@ -2275,6 +2277,10 @@ trait StandardSqlPrinter:
             printIdent(n)
             sqlBuilder.append(" = ")
 
+        for p <- pattern.prefix do
+            printGraphPathPrefix(p)
+            sqlBuilder.append(" ")
+
         printGraphPatternTerm(pattern.term)
 
     /**
@@ -2294,6 +2300,8 @@ trait StandardSqlPrinter:
                 sqlBuilder.append("<~")
             case SqlGraphSymbol.RightTildeArrow =>
                 sqlBuilder.append("~>")
+            case SqlGraphSymbol.LeftRightArrow =>
+                sqlBuilder.append("<->")
 
     /**
      * Prints a graph repeatable match mode keyword.
@@ -2323,16 +2331,17 @@ trait StandardSqlPrinter:
      * Prints a graph pattern term.
      */
     def printGraphPatternTerm(term: SqlGraphPatternTerm): Unit =
-        term match
-            case SqlGraphPatternTerm.Quantified(term, quantifier) =>
-                term match
-                    case _: SqlGraphPatternTerm.And | SqlGraphPatternTerm.Or | SqlGraphPatternTerm.Alternation =>
-                        sqlBuilder.append("(")
-                        printGraphPatternTerm(term)
-                        sqlBuilder.append(")")
-                    case _ =>
-                        printGraphPatternTerm(term)
+        def printChild(node: SqlGraphPatternTerm, parent: SqlGraphPatternTerm): Unit =
+            if node.precedence <= parent.precedence && node.ordinal != parent.ordinal then
+                sqlBuilder.append("(")
+                printGraphPatternTerm(node)
+                sqlBuilder.append(")")
+            else
+                printGraphPatternTerm(node)
 
+        term match
+            case SqlGraphPatternTerm.Quantified(inner, quantifier) =>
+                printChild(inner, term)
                 printGraphQuantifier(quantifier)
             case SqlGraphPatternTerm.Vertex(name, label, where) =>
                 sqlBuilder.append("(")
@@ -2379,60 +2388,38 @@ trait StandardSqlPrinter:
                 sqlBuilder.append("]")
 
                 printGraphSymbol(rightSymbol)
-            case SqlGraphPatternTerm.And(left, right) =>
-                left match
-                    case _: SqlGraphPatternTerm.Or | SqlGraphPatternTerm.Alternation =>
-                        sqlBuilder.append("(")
-                        printGraphPatternTerm(left)
-                        sqlBuilder.append(")")
-                    case _ =>
-                        printGraphPatternTerm(left)
-
+            case SqlGraphPatternTerm.Concatenation(left, right) =>
+                printChild(left, term)
                 sqlBuilder.append(" ")
-
-                right match
-                    case _: SqlGraphPatternTerm.Or | SqlGraphPatternTerm.Alternation =>
-                        sqlBuilder.append("(")
-                        printGraphPatternTerm(right)
-                        sqlBuilder.append(")")
-                    case _ =>
-                        printGraphPatternTerm(right)
-            case SqlGraphPatternTerm.Or(left, right) =>
-                left match
-                    case _: SqlGraphPatternTerm.Alternation =>
-                        sqlBuilder.append("(")
-                        printGraphPatternTerm(left)
-                        sqlBuilder.append(")")
-                    case _ =>
-                        printGraphPatternTerm(left)
-
+                printChild(right, term)
+            case SqlGraphPatternTerm.Union(left, right) =>
+                printChild(left, term)
                 sqlBuilder.append(" | ")
-
-                right match
-                    case _: SqlGraphPatternTerm.Alternation =>
-                        sqlBuilder.append("(")
-                        printGraphPatternTerm(right)
-                        sqlBuilder.append(")")
-                    case _ =>
-                        printGraphPatternTerm(right)
+                printChild(right, term)
             case SqlGraphPatternTerm.Alternation(left, right) =>
-                left match
-                    case _: SqlGraphPatternTerm.Or =>
-                        sqlBuilder.append("(")
-                        printGraphPatternTerm(left)
-                        sqlBuilder.append(")")
-                    case _ =>
-                        printGraphPatternTerm(left)
-
+                printChild(left, term)
                 sqlBuilder.append(" |+| ")
+                printChild(right, term)
+            case SqlGraphPatternTerm.Parenthesized(subpathVariable, prefix, term, where) =>
+                sqlBuilder.append("(")
 
-                right match
-                    case _: SqlGraphPatternTerm.Or =>
-                        sqlBuilder.append("(")
-                        printGraphPatternTerm(right)
-                        sqlBuilder.append(")")
-                    case _ =>
-                        printGraphPatternTerm(right)
+                for v <- subpathVariable do
+                    printIdent(v)
+                    sqlBuilder.append(" = ")
+
+                for p <- prefix do
+                    printGraphPathPrefix(p)
+                    sqlBuilder.append(" ")
+
+                printGraphPatternTerm(term)
+
+                for w <- where do
+                    sqlBuilder.append(" WHERE ")
+                    printExpr(w)
+
+                sqlBuilder.append(")")
+            case SqlGraphPatternTerm.Simplified(pattern) =>
+                printGraphSimplifiedPattern(pattern)
 
     /**
      * Prints a graph pattern quantifier.
@@ -2466,37 +2453,31 @@ trait StandardSqlPrinter:
      * Prints a graph label.
      */
     def printGraphLabel(label: SqlGraphLabel): Unit =
+        def printChild(node: SqlGraphLabel, parent: SqlGraphLabel): Unit =
+            if node.precedence <= parent.precedence && node.ordinal != parent.ordinal then
+                sqlBuilder.append("(")
+                printGraphLabel(node)
+                sqlBuilder.append(")")
+            else
+                printGraphLabel(node)
+
         label match
             case SqlGraphLabel.Label(name) =>
                 printIdent(name)
             case SqlGraphLabel.Percent =>
                 sqlBuilder.append("%")
-            case SqlGraphLabel.Not(label) =>
+            case SqlGraphLabel.Negation(label) =>
                 sqlBuilder.append("!(")
                 printGraphLabel(label)
                 sqlBuilder.append(")")
-            case SqlGraphLabel.And(left, right) =>
-                left match
-                    case _: SqlGraphLabel.Or =>
-                        sqlBuilder.append("(")
-                        printGraphLabel(left)
-                        sqlBuilder.append(")")
-                    case _ =>
-                        printGraphLabel(left)
-
+            case SqlGraphLabel.Conjunction(left, right) =>
+                printChild(left, label)
                 sqlBuilder.append(" & ")
-
-                right match
-                    case _: SqlGraphLabel.Or =>
-                        sqlBuilder.append("(")
-                        printGraphLabel(right)
-                        sqlBuilder.append(")")
-                    case _ =>
-                        printGraphLabel(right)
-            case SqlGraphLabel.Or(left, right) =>
-                printGraphLabel(left)
+                printChild(right, label)
+            case SqlGraphLabel.Union(left, right) =>
+                printChild(left, label)
                 sqlBuilder.append(" | ")
-                printGraphLabel(right)
+                printChild(right, label)
 
     /**
      * Prints a graph match mode.
@@ -2546,15 +2527,212 @@ trait StandardSqlPrinter:
     def printGraphExportMode(mode: SqlGraphExportMode): Unit =
         mode match
             case SqlGraphExportMode.AllSingletons(exceptPatterns) =>
-                sqlBuilder.append("EXPORT ALL SINGLETONS EXCEPT (")
-                printList(exceptPatterns.toList)(printIdent)
-                sqlBuilder.append(")")
+                sqlBuilder.append("EXPORT ALL SINGLETONS")
+                if exceptPatterns.nonEmpty then
+                    sqlBuilder.append(" EXCEPT (")
+                    printList(exceptPatterns)(printIdent)
+                    sqlBuilder.append(")")
             case SqlGraphExportMode.Singletons(patterns) =>
                 sqlBuilder.append("EXPORT SINGLETONS (")
                 printList(patterns.toList)(printIdent)
                 sqlBuilder.append(")")
             case SqlGraphExportMode.NoSingletons =>
                 sqlBuilder.append("EXPORT NO SINGLETONS")
+
+    /**
+     * Prints a graph path mode keyword.
+     */
+    def printGraphPathMode(mode: SqlGraphPathMode): Unit =
+        mode match
+            case SqlGraphPathMode.Walk =>
+                sqlBuilder.append("WALK")
+            case SqlGraphPathMode.Trail =>
+                sqlBuilder.append("TRAIL")
+            case SqlGraphPathMode.Simple =>
+                sqlBuilder.append("SIMPLE")
+            case SqlGraphPathMode.Acyclic =>
+                sqlBuilder.append("ACYCLIC")
+
+    /**
+     * Prints a graph path pattern prefix.
+     */
+    def printGraphPathPrefix(prefix: SqlGraphPathPrefix): Unit =
+        def printPaths(withPaths: Boolean): Unit =
+            if withPaths then sqlBuilder.append(" PATHS")
+
+        def printModeAndPaths(mode: Option[SqlGraphPathMode], withPaths: Boolean): Unit =
+            for m <- mode do
+                sqlBuilder.append(" ")
+                printGraphPathMode(m)
+            printPaths(withPaths)
+
+        prefix match
+            case SqlGraphPathPrefix.Mode(mode, paths) =>
+                printGraphPathMode(mode)
+                printPaths(paths)
+            case SqlGraphPathPrefix.All(mode, paths) =>
+                sqlBuilder.append("ALL")
+                printModeAndPaths(mode, paths)
+            case SqlGraphPathPrefix.Any(count, mode, paths) =>
+                sqlBuilder.append("ANY")
+                for c <- count do
+                    sqlBuilder.append(" ")
+                    printExpr(c)
+                printModeAndPaths(mode, paths)
+            case SqlGraphPathPrefix.AllShortest(mode, paths) =>
+                sqlBuilder.append("ALL SHORTEST")
+                printModeAndPaths(mode, paths)
+            case SqlGraphPathPrefix.AnyShortest(mode, paths) =>
+                sqlBuilder.append("ANY SHORTEST")
+                printModeAndPaths(mode, paths)
+            case SqlGraphPathPrefix.Shortest(count, mode, paths) =>
+                sqlBuilder.append("SHORTEST ")
+                printExpr(count)
+                printModeAndPaths(mode, paths)
+            case SqlGraphPathPrefix.ShortestGroups(count, mode, paths) =>
+                sqlBuilder.append("SHORTEST")
+                for c <- count do
+                    sqlBuilder.append(" ")
+                    printExpr(c)
+                printModeAndPaths(mode, paths)
+                sqlBuilder.append(" GROUPS")
+
+    /**
+     * Prints a simplified path pattern expression with its outer delimiters.
+     */
+    def printGraphSimplifiedPattern(pattern: SqlGraphSimplifiedPattern): Unit =
+        val (prefix, suffix) =
+            pattern.direction match
+                case SqlGraphSimplifiedDirection.Left =>
+                    ("<-/", "/-")
+                case SqlGraphSimplifiedDirection.Undirected =>
+                    ("~/", "/~")
+                case SqlGraphSimplifiedDirection.Right =>
+                    ("-/", "/->")
+                case SqlGraphSimplifiedDirection.LeftOrUndirected =>
+                    ("<~/", "/~")
+                case SqlGraphSimplifiedDirection.UndirectedOrRight =>
+                    ("~/", "/~>")
+                case SqlGraphSimplifiedDirection.LeftOrRight =>
+                    ("<-/", "/->")
+                case SqlGraphSimplifiedDirection.AnyDirection =>
+                    ("-/", "/-")
+
+        sqlBuilder.append(prefix)
+        printGraphSimplifiedTerm(pattern.contents)
+        sqlBuilder.append(suffix)
+
+    /**
+     * Prints the contents of a simplified path pattern expression.
+     */
+    def printGraphSimplifiedTerm(contents: SqlGraphSimplifiedTerm): Unit =
+        def printChild(node: SqlGraphSimplifiedTerm, parent: SqlGraphSimplifiedTerm): Unit =
+            if node.precedence <= parent.precedence && node.ordinal != parent.ordinal then
+                sqlBuilder.append("(")
+                printGraphSimplifiedTerm(node)
+                sqlBuilder.append(")")
+            else
+                printGraphSimplifiedTerm(node)
+
+        contents match
+            case SqlGraphSimplifiedTerm.Label(name) =>
+                printIdent(name)
+            case SqlGraphSimplifiedTerm.Parenthesized(inner) =>
+                sqlBuilder.append("(")
+                printGraphSimplifiedTerm(inner)
+                sqlBuilder.append(")")
+            case SqlGraphSimplifiedTerm.Negation(inner) =>
+                sqlBuilder.append("!")
+                printChild(inner, contents)
+            case SqlGraphSimplifiedTerm.Override(direction, inner) =>
+                direction match
+                    case SqlGraphSimplifiedDirection.Left =>
+                        sqlBuilder.append("<")
+                        printChild(inner, contents)
+                    case SqlGraphSimplifiedDirection.Undirected =>
+                        sqlBuilder.append("~")
+                        printChild(inner, contents)
+                    case SqlGraphSimplifiedDirection.Right =>
+                        printChild(inner, contents)
+                        sqlBuilder.append(">")
+                    case SqlGraphSimplifiedDirection.LeftOrUndirected =>
+                        sqlBuilder.append("<~")
+                        printChild(inner, contents)
+                    case SqlGraphSimplifiedDirection.UndirectedOrRight =>
+                        sqlBuilder.append("~")
+                        printChild(inner, contents)
+                        sqlBuilder.append(">")
+                    case SqlGraphSimplifiedDirection.LeftOrRight =>
+                        sqlBuilder.append("<")
+                        printChild(inner, contents)
+                        sqlBuilder.append(">")
+                    case SqlGraphSimplifiedDirection.AnyDirection =>
+                        sqlBuilder.append("-")
+                        printChild(inner, contents)
+            case SqlGraphSimplifiedTerm.Conjunction(left, right) =>
+                printChild(left, contents)
+                sqlBuilder.append(" & ")
+                printChild(right, contents)
+            case SqlGraphSimplifiedTerm.Concatenation(left, right) =>
+                printChild(left, contents)
+                sqlBuilder.append(" ")
+                printChild(right, contents)
+            case SqlGraphSimplifiedTerm.Quantified(inner, quantifier) =>
+                printChild(inner, contents)
+                printGraphQuantifier(quantifier)
+            case SqlGraphSimplifiedTerm.Questioned(inner) =>
+                printChild(inner, contents)
+                sqlBuilder.append("?")
+            case SqlGraphSimplifiedTerm.Union(left, right) =>
+                printChild(left, contents)
+                sqlBuilder.append(" | ")
+                printChild(right, contents)
+            case SqlGraphSimplifiedTerm.Alternation(left, right) =>
+                printChild(left, contents)
+                sqlBuilder.append(" |+| ")
+                printChild(right, contents)
+
+    /**
+     * Prints a graph element predicate.
+     */
+    def printGraphElementPredicate(part: SqlGraphElementPredicatePart): Unit =
+        def printIsPart(element: String, withNot: Boolean, keyword: String): Unit =
+            printIdent(element)
+            sqlBuilder.append(" IS ")
+            if withNot then sqlBuilder.append("NOT ")
+            sqlBuilder.append(keyword)
+
+        part match
+            case SqlGraphElementPredicatePart.Directed(element, withNot) =>
+                printIsPart(element, withNot, "DIRECTED")
+            case SqlGraphElementPredicatePart.Labeled(element, label, withNot) =>
+                printIsPart(element, withNot, "LABELED ")
+                printGraphLabel(label)
+            case SqlGraphElementPredicatePart.SourceOf(element, edge, withNot) =>
+                printIsPart(element, withNot, "SOURCE OF ")
+                printIdent(edge)
+            case SqlGraphElementPredicatePart.DestinationOf(element, edge, withNot) =>
+                printIsPart(element, withNot, "DESTINATION OF ")
+                printIdent(edge)
+            case SqlGraphElementPredicatePart.Bound(element, variable, withNot) =>
+                printIsPart(element, withNot, "BOUND")
+                for v <- variable do
+                    sqlBuilder.append(" AS ")
+                    printIdent(v)
+            case SqlGraphElementPredicatePart.AllDifferent(elements) =>
+                sqlBuilder.append("ALL_DIFFERENT(")
+                printList(elements.toList, ", ")(printIdent)
+                sqlBuilder.append(")")
+            case SqlGraphElementPredicatePart.Same(elements) =>
+                sqlBuilder.append("SAME(")
+                printList(elements.toList, ", ")(printIdent)
+                sqlBuilder.append(")")
+            case SqlGraphElementPredicatePart.PropertyExists(element, property) =>
+                sqlBuilder.append("PROPERTY_EXISTS(")
+                printIdent(element)
+                sqlBuilder.append(", ")
+                printIdent(property)
+                sqlBuilder.append(")")
 
     /**
      * Prints a graph table reference.
@@ -2576,6 +2754,12 @@ trait StandardSqlPrinter:
         sqlBuilder.append("\n")
         printList(table.patterns.toList, ",\n")(printGraphPattern |> printWithSpace)
 
+        for k <- table.keep do
+            sqlBuilder.append("\n")
+            printSpace()
+            sqlBuilder.append("KEEP ")
+            printGraphPathPrefix(k)
+
         for w <- table.where do
             sqlBuilder.append("\n")
             printSpace()
@@ -2587,13 +2771,14 @@ trait StandardSqlPrinter:
             printSpace()
             printGraphRowsMode(r)
 
-        sqlBuilder.append("\n")
-        printSpace()
-        sqlBuilder.append("COLUMNS(\n")
-        printList(table.columns.toList, ",\n")(printSelectItem |> printWithSpace)
-        sqlBuilder.append("\n")
-        printSpace()
-        sqlBuilder.append(")")
+        if table.columns.nonEmpty then
+            sqlBuilder.append("\n")
+            printSpace()
+            sqlBuilder.append("COLUMNS(\n")
+            printList(table.columns, ",\n")(printSelectItem |> printWithSpace)
+            sqlBuilder.append("\n")
+            printSpace()
+            sqlBuilder.append(")")
 
         for e <- table.exportMode do
             sqlBuilder.append("\n")
@@ -2845,21 +3030,26 @@ trait StandardSqlPrinter:
      * Prints an ordering item.
      */
     def printOrderingItem(item: SqlOrderingItem): Unit =
-        printExpr(item.expr)
+        item match
+            case SqlOrderingItem.Expr(expr, ordering, nullsOrdering) =>
+                printExpr(expr)
 
-        val order =
-            item.ordering match
-                case None | Some(SqlOrdering.Asc) =>
-                    SqlOrdering.Asc
-                case _ =>
-                    SqlOrdering.Desc
+                val order =
+                    ordering match
+                        case None | Some(SqlOrdering.Asc) =>
+                            SqlOrdering.Asc
+                        case _ =>
+                            SqlOrdering.Desc
 
-        sqlBuilder.append(" ")
-        printOrdering(order)
+                sqlBuilder.append(" ")
+                printOrdering(order)
 
-        for n <- item.nullsOrdering do
-            sqlBuilder.append(" ")
-            printNullsOrdering(n)
+                for n <- nullsOrdering do
+                    sqlBuilder.append(" ")
+                    printNullsOrdering(n)
+            case SqlOrderingItem.PathOrder(ordering) =>
+                sqlBuilder.append("PATH ORDER ")
+                printOrdering(ordering.getOrElse(SqlOrdering.Asc))
 
     /**
      * Prints a fetch unit keyword.
@@ -2983,6 +3173,14 @@ trait StandardSqlPrinter:
      * Prints a row pattern term.
      */
     def printRowPatternTerm(term: SqlRowPatternTerm): Unit =
+        def printChild(node: SqlRowPatternTerm, parent: SqlRowPatternTerm): Unit =
+            if node.precedence <= parent.precedence && node.ordinal != parent.ordinal then
+                sqlBuilder.append("(")
+                printRowPatternTerm(node)
+                sqlBuilder.append(")")
+            else
+                printRowPatternTerm(node)
+
         term match
             case SqlRowPatternTerm.Pattern(name, _) =>
                 printIdent(name)
@@ -2998,37 +3196,23 @@ trait StandardSqlPrinter:
                 sqlBuilder.append("PERMUTE(")
                 printList(terms.toList)(printRowPatternTerm)
                 sqlBuilder.append(")")
-            case SqlRowPatternTerm.Then(left, right, quantifier) =>
+            case SqlRowPatternTerm.Concatenation(left, right, quantifier) =>
                 if quantifier.isDefined then
                     sqlBuilder.append("(")
 
-                left match
-                    case SqlRowPatternTerm.Or(_, _, _) =>
-                        sqlBuilder.append("(")
-                        printRowPatternTerm(left)
-                        sqlBuilder.append(")")
-                    case _ =>
-                        printRowPatternTerm(left)
-
+                printChild(left, term)
                 sqlBuilder.append(" ")
-
-                right match
-                    case SqlRowPatternTerm.Or(_, _, _) =>
-                        sqlBuilder.append("(")
-                        printRowPatternTerm(right)
-                        sqlBuilder.append(")")
-                    case _ =>
-                        printRowPatternTerm(right)
+                printChild(right, term)
 
                 if quantifier.isDefined then
                     sqlBuilder.append(")")
-            case SqlRowPatternTerm.Or(left, right, quantifier) =>
+            case SqlRowPatternTerm.Union(left, right, quantifier) =>
                 if quantifier.isDefined then
                     sqlBuilder.append("(")
 
-                printRowPatternTerm(left)
+                printChild(left, term)
                 sqlBuilder.append(" | ")
-                printRowPatternTerm(right)
+                printChild(right, term)
 
                 if quantifier.isDefined then
                     sqlBuilder.append(")")
