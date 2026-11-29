@@ -34,7 +34,7 @@ jobs:
       SBT_OPTS: -Xmx4G
     services:
       postgres:
-        image: postgres:16
+        image: postgres:19
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: "123456"
