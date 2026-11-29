@@ -100,17 +100,6 @@ class J5_JsonBehavior extends munit.FunSuite:
             )
         )
 
-    test("jsonValue default expr lowers with the resolved table alias"):
-        assertEquals(
-            sql(from(Doc).map(d => jsonValue(d.meta, "$.a", onEmpty = defaultOnEmpty(d.id)))),
-            lines(
-                "SELECT",
-                """    JSON_VALUE("t1"."meta", '$.a' DEFAULT "t1"."id" ON EMPTY) AS "c1"""",
-                "FROM",
-                """    "doc" AS "t1""""
-            )
-        )
-
     test("jsonQuery wrapper clauses print the expected sql"):
         assertEquals(
             sql(from(Doc).map(d => jsonQuery(d.meta, "$.a", wrapper = withWrapper))),
@@ -397,24 +386,34 @@ class J5_JsonBehavior extends munit.FunSuite:
     test("json behavior clauses reject variants outside the function subset"):
         assert(
             compileErrors("""from(Doc).map(d => jsonValue(d.meta, "$.a", onError = emptyArrayOnError))""")
-                .contains("jsonValue onError accepts errorOnError, nullOnError, or defaultOnError.")
+                .contains("The jsonValue onError clause accepts errorOnError, nullOnError, or defaultOnError.")
         )
         assert(
             compileErrors("""from(Doc).map(d => jsonValue(d.meta, "$.a", onEmpty = emptyObjectOnEmpty))""")
-                .contains("jsonValue onEmpty accepts errorOnEmpty, nullOnEmpty, or defaultOnEmpty.")
+                .contains("The jsonValue onEmpty clause accepts errorOnEmpty, nullOnEmpty, or defaultOnEmpty.")
         )
         assert(
             compileErrors("""from(Doc).map(d => jsonQuery(d.meta, "$.a", onError = trueOnError))""")
-                .contains("jsonQuery onError accepts errorOnError, nullOnError, emptyObjectOnError, emptyArrayOnError, or defaultOnError.")
+                .contains("The jsonQuery onError clause accepts errorOnError, nullOnError, emptyObjectOnError, emptyArrayOnError, or defaultOnError.")
         )
         assert(
             compileErrors("""from(Doc).map(d => jsonQuery(d.meta, "$.a", onEmpty = nullOnEmpty))""").isEmpty
         )
         assert(
             compileErrors("""from(Doc).map(d => jsonExists(d.meta, "$.a", onError = nullOnError))""")
-                .contains("jsonExists onError accepts errorOnError, trueOnError, falseOnError, or unknownOnError.")
+                .contains("The jsonExists onError clause accepts errorOnError, trueOnError, falseOnError, or unknownOnError.")
         )
         assert(
             compileErrors("""from(Doc).map(d => jsonValue[Int](d.meta, "$.a", onError = emptyArrayOnError))""")
-                .contains("jsonValue onError accepts errorOnError, nullOnError, or defaultOnError.")
+                .contains("The jsonValue onError clause accepts errorOnError, nullOnError, or defaultOnError.")
+        )
+
+    test("json default clause rejects non-value expressions"):
+        assert(
+            compileErrors("""from(Doc).map(d => jsonValue(d.meta, "$.a", onEmpty = defaultOnEmpty(d.id)))""")
+                .contains("The defaultOnEmpty and defaultOnError clauses accept only a value expression.")
+        )
+        assert(
+            compileErrors("""from(Doc).map(d => jsonValue(d.meta, "$.a", onError = defaultOnError(d.id)))""")
+                .contains("The defaultOnEmpty and defaultOnError clauses accept only a value expression.")
         )
