@@ -74,14 +74,16 @@ class I3_Tables extends munit.FunSuite:
                 IrExpr.Native(SqlExpr.StringLiteral("[1,2]")),
                 s("$[*]"),
                 Some("pa"),
+                Nil,
                 NonEmptyList(
                     IrJsonColumn.Ordinality("ord"),
                     List(
-                        IrJsonColumn.Column("jv", SqlType.Int, Some(s("$"))),
-                        IrJsonColumn.Exists("has", SqlType.Boolean, None),
-                        IrJsonColumn.Nested(s("$.arr"), Some("na"), NonEmptyList(IrJsonColumn.Column("nv", SqlType.Int, None), Nil))
+                        IrJsonColumn.Column("jv", SqlType.Int, Some(s("$")), None, None, None, None, None),
+                        IrJsonColumn.Exists("has", SqlType.Boolean, None, None),
+                        IrJsonColumn.Nested(s("$.arr"), Some("na"), NonEmptyList(IrJsonColumn.Column("nv", SqlType.Int, None, None, None, None, None, None), Nil))
                     )
                 ),
+                None,
                 Nil
             )))),
             lines(

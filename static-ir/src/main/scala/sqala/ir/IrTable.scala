@@ -1,6 +1,6 @@
 package sqala.ir
 
-import sqala.ast.expr.SqlType
+import sqala.ast.expr.*
 import sqala.ast.table.*
 import sqala.util.NonEmptyList
 
@@ -28,7 +28,9 @@ enum IrTable:
         expr: IrExpr,
         path: IrExpr,
         pathAlias: Option[String],
+        passingItems: List[IrJsonPassingItem],
         columns: NonEmptyList[IrJsonColumn],
+        onError: Option[SqlJsonErrorBehavior],
         columnAliases: List[String]
     )
     case Graph(
@@ -77,12 +79,18 @@ enum IrJsonColumn:
     case Column(
         name: String,
         `type`: SqlType,
-        path: Option[IrExpr]
+        path: Option[IrExpr],
+        format: Option[SqlJsonOutputFormat],
+        wrapper: Option[SqlJsonQueryWrapperBehavior],
+        quotes: Option[SqlJsonQueryQuotesBehavior],
+        onEmpty: Option[IrJsonQueryEmptyBehavior],
+        onError: Option[IrJsonQueryErrorBehavior]
     )
     case Exists(
         name: String,
         `type`: SqlType,
-        path: Option[IrExpr]
+        path: Option[IrExpr],
+        onError: Option[SqlJsonExistsErrorBehavior]
     )
     case Nested(
         path: IrExpr,

@@ -1,6 +1,7 @@
 package sqala.static.ext.dsl
 
-import sqala.ir.{IrExpr, IrJsonObjectItem}
+import sqala.ast.expr.*
+import sqala.ir.{IrExpr, IrJsonObjectItem, IrJsonPassingItem}
 import sqala.metadata.{AsSqlExpr, Json, SqlJson, SqlString}
 import sqala.static.dsl.*
 
@@ -46,6 +47,60 @@ def json[A, CL <: Int](x: A)(using
     )
 
 /**
+ * Intermediate builder for `jsonValue` with an explicit `RETURNING`
+ * type, constructed by `jsonValue[T]`.
+ */
+final class JsonValuePart[T](private[sqala] val sqlType: SqlType):
+    /**
+     * Extracts a scalar JSON value at a path, returning it as `T`.
+     * Maps to `JSON_VALUE(expr, path RETURNING T)`.
+     *
+     * {{{
+     * from(Log).map(l => jsonValue[Int](json(l.data), "$.age"))
+     * }}}
+     */
+    def apply[A, CL <: Int, PK <: Tuple, E, ER](
+        x: A,
+        path: String,
+        passing: PK = EmptyTuple,
+        onEmpty: E = unsetOnEmpty,
+        onError: ER = unsetOnError
+    )(using
+        qc: QueryContext[CL],
+        a: AsExpr[A, CL],
+        j: ValidateArgType[SqlJson, a.R, "json"],
+        kt: KindToTuple[a.K],
+        ce: CanInJsonValueEmpty[E],
+        cr: CanInJsonValueError[ER],
+        pp: AsJsonPassing[PK],
+        pc: CombineKindTuple[kt.R, pp.KS],
+        to: ToOption[Expr[T, Composite[pc.R]]]
+    ): to.R =
+        to.toOption(
+            Expr(
+                IrExpr.JsonValueFunc(
+                    a.asExpr(x).expr,
+                    path.asInlinedExpr.expr,
+                    pp.asPassingItems(passing),
+                    Some(SqlJsonOutput(sqlType, None)),
+                    ce.convert(onEmpty),
+                    cr.convert(onError)
+                )
+            )
+        )
+
+/**
+ * Extracts a scalar JSON value at a path, returning it as `T` via a
+ * `RETURNING` clause. Maps to `JSON_VALUE(expr, path RETURNING T)`.
+ *
+ * {{{
+ * from(Log).map(l => jsonValue[Int](json(l.data), "$.age"))
+ * }}}
+ */
+def jsonValue[T](using a: AsSqlExpr[T]): JsonValuePart[T] =
+    JsonValuePart(a.sqlType)
+
+/**
  * Extracts a scalar JSON value at a path. Maps to
  * `JSON_VALUE(expr, path)`.
  *
@@ -53,16 +108,30 @@ def json[A, CL <: Int](x: A)(using
  * from(Log).map(l => jsonValue(json(l.data), "$.name"))
  * }}}
  */
-def jsonValue[A, CL <: Int](x: A, path: String)(using
+def jsonValue[A, CL <: Int, PK <: Tuple, E, ER](
+    x: A,
+    path: String,
+    passing: PK = EmptyTuple,
+    onEmpty: E = unsetOnEmpty,
+    onError: ER = unsetOnError
+)(using
     qc: QueryContext[CL],
     a: AsExpr[A, CL],
     j: ValidateArgType[SqlJson, a.R, "json"],
-    kt: KindToTuple[a.K]
-): Expr[Option[String], Composite[kt.R]] =
+    kt: KindToTuple[a.K],
+    ce: CanInJsonValueEmpty[E],
+    cr: CanInJsonValueError[ER],
+    pp: AsJsonPassing[PK],
+    pc: CombineKindTuple[kt.R, pp.KS]
+): Expr[Option[String], Composite[pc.R]] =
     Expr(
         IrExpr.JsonValueFunc(
             a.asExpr(x).expr,
-            path.asInlinedExpr.expr
+            path.asInlinedExpr.expr,
+            pp.asPassingItems(passing),
+            None,
+            ce.convert(onEmpty),
+            cr.convert(onError)
         )
     )
 
@@ -74,16 +143,33 @@ def jsonValue[A, CL <: Int](x: A, path: String)(using
  * from(Log).map(l => jsonQuery(json(l.data), "$.items"))
  * }}}
  */
-def jsonQuery[A, CL <: Int](x: A, path: String)(using
+def jsonQuery[A, CL <: Int, PK <: Tuple, E, ER](
+    x: A,
+    path: String,
+    passing: PK = EmptyTuple,
+    wrapper: Option[SqlJsonQueryWrapperBehavior] = None,
+    quotes: Option[SqlJsonQueryQuotesBehavior] = None,
+    onEmpty: E = unsetOnEmpty,
+    onError: ER = unsetOnError
+)(using
     qc: QueryContext[CL],
     a: AsExpr[A, CL],
     j: ValidateArgType[SqlJson, a.R, "json"],
-    kt: KindToTuple[a.K]
-): Expr[Option[Json], Composite[kt.R]] =
+    kt: KindToTuple[a.K],
+    ce: CanInJsonQueryEmpty[E],
+    cr: CanInJsonQueryError[ER],
+    pp: AsJsonPassing[PK],
+    pc: CombineKindTuple[kt.R, pp.KS]
+): Expr[Option[Json], Composite[pc.R]] =
     Expr(
         IrExpr.JsonQueryFunc(
             a.asExpr(x).expr,
-            path.asInlinedExpr.expr
+            path.asInlinedExpr.expr,
+            pp.asPassingItems(passing),
+            wrapper,
+            quotes,
+            ce.convert(onEmpty),
+            cr.convert(onError)
         )
     )
 
@@ -94,16 +180,26 @@ def jsonQuery[A, CL <: Int](x: A, path: String)(using
  * from(Log).filter(l => jsonExists(json(l.data), "$.name"))
  * }}}
  */
-def jsonExists[A, CL <: Int](x: A, path: String)(using
+def jsonExists[A, CL <: Int, PK <: Tuple, ER](
+    x: A,
+    path: String,
+    passing: PK = EmptyTuple,
+    onError: ER = unsetOnError
+)(using
     qc: QueryContext[CL],
     a: AsExpr[A, CL],
     j: ValidateArgType[SqlJson, a.R, "json"],
-    kt: KindToTuple[a.K]
-): Expr[Option[Boolean], Composite[kt.R]] =
+    kt: KindToTuple[a.K],
+    cr: CanInJsonExistsError[ER],
+    pp: AsJsonPassing[PK],
+    pc: CombineKindTuple[kt.R, pp.KS]
+): Expr[Option[Boolean], Composite[pc.R]] =
     Expr(
         IrExpr.JsonExistsFunc(
             a.asExpr(x).expr,
-            path.asInlinedExpr.expr
+            path.asInlinedExpr.expr,
+            pp.asPassingItems(passing),
+            cr.convert(onError)
         )
     )
 
@@ -172,6 +268,57 @@ object AsJsonObject:
                 h.asJsonObjects(x.head)
 
 /**
+ * Converts expression and alias pairs into the `PASSING` argument list
+ * of a JSON path expression.
+ */
+@implicitAmbiguous("This value cannot be converted to a JSON PASSING argument.")
+@implicitNotFound("This value cannot be converted to a JSON PASSING argument.")
+trait AsJsonPassing[T]:
+    /**
+     * The combined kind tuple of the passing expressions.
+     */
+    type KS <: Tuple
+
+    /**
+     * Converts the value to a list of `IrJsonPassingItem`.
+     */
+    def asPassingItems(x: T): List[IrJsonPassingItem]
+
+object AsJsonPassing:
+    type Aux[T, OKS <: Tuple] = AsJsonPassing[T]:
+        type KS = OKS
+
+    given pair[A, CL <: Int](using
+        qc: QueryContext[CL],
+        ant: NotGiven[A <:< Tuple],
+        a: AsExpr[A, CL],
+        kt: KindToTuple[a.K]
+    ): Aux[(A, String), kt.R] =
+        new AsJsonPassing[(A, String)]:
+            type KS = kt.R
+
+            def asPassingItems(x: (A, String)): List[IrJsonPassingItem] =
+                IrJsonPassingItem(a.asExpr(x._1).expr, x._2) :: Nil
+
+    given tuple[HA, T <: Tuple](using
+        h: AsJsonPassing[(HA, String)],
+        t: AsJsonPassing[T],
+        c: CombineKindTuple[h.KS, t.KS]
+    ): Aux[(HA, String) *: T, c.R] =
+        new AsJsonPassing[(HA, String) *: T]:
+            type KS = c.R
+
+            def asPassingItems(x: (HA, String) *: T): List[IrJsonPassingItem] =
+                h.asPassingItems(x.head) ++ t.asPassingItems(x.tail)
+
+    given empty: Aux[EmptyTuple, EmptyTuple] =
+        new AsJsonPassing[EmptyTuple]:
+            type KS = EmptyTuple
+
+            def asPassingItems(x: EmptyTuple): List[IrJsonPassingItem] =
+                Nil
+
+/**
  * Constructs a JSON object from key and value pairs. Maps to
  * `JSON_OBJECT(key VALUE value, ...)`.
  *
@@ -179,13 +326,17 @@ object AsJsonObject:
  * from(Post).map(p => jsonObject((p.id, p.title)))
  * }}}
  */
-def jsonObject[T, CL <: Int](items: T)(using
+def jsonObject[T, CL <: Int](
+    items: T,
+    onNull: Option[SqlJsonNullConstructor] = None
+)(using
     qc: QueryContext[CL],
     j: AsJsonObject[T]
 ): Expr[Option[Json], Composite[j.KS]] =
     Expr(
         IrExpr.JsonObjectFunc(
-            j.asJsonObjects(items).map(i => IrJsonObjectItem(i.key, i.value))
+            j.asJsonObjects(items).map(i => IrJsonObjectItem(i.key, i.value)),
+            onNull
         )
     )
 
@@ -197,14 +348,18 @@ def jsonObject[T, CL <: Int](items: T)(using
  * from(Post).map(p => jsonArray(p.id, p.title))
  * }}}
  */
-def jsonArray[A, CL <: Int](items: A)(using
+def jsonArray[A, CL <: Int](
+    items: A,
+    onNull: Option[SqlJsonNullConstructor] = None
+)(using
     qc: QueryContext[CL],
     a: AsExpr[A, CL],
     kt: KindToTuple[a.K]
 ): Expr[Option[Json], Composite[kt.R]] =
     Expr(
         IrExpr.JsonArrayFunc(
-            a.asExprs(items).map(i => i.expr).toList
+            a.asExprs(items).map(i => i.expr).toList,
+            onNull
         )
     )
 
@@ -218,7 +373,10 @@ def jsonArray[A, CL <: Int](items: A)(using
  * from(Post).groupBy(p => p.authorId).map((g, p) => jsonObjectAgg(p.id -> p.title))
  * }}}
  */
-def jsonObjectAgg[K, V, CL <: Int](pair: (K, V))(using
+def jsonObjectAgg[K, V, CL <: Int](
+    pair: (K, V),
+    onNull: Option[SqlJsonNullConstructor] = None
+)(using
     qc: QueryContext[CL],
     knt: NotGiven[K <:< Tuple],
     vnt: NotGiven[V <:< Tuple],
@@ -236,6 +394,7 @@ def jsonObjectAgg[K, V, CL <: Int](pair: (K, V))(using
     AggExpr(
         IrExpr.JsonObjectAggFunc(
             IrJsonObjectItem(key, value),
+            onNull,
             None
         )
     )
@@ -249,7 +408,10 @@ def jsonObjectAgg[K, V, CL <: Int](pair: (K, V))(using
  * from(Post).groupBy(p => p.authorId).map((g, p) => jsonArrayAgg(p.title))
  * }}}
  */
-def jsonArrayAgg[A, CL <: Int](x: A)(using
+def jsonArrayAgg[A, CL <: Int](
+    x: A,
+    onNull: Option[SqlJsonNullConstructor] = None
+)(using
     qc: QueryContext[CL],
     a: AsExpr[A, CL],
     as: ValidateArgType[AsSqlExpr, a.R, "scalar"],
@@ -260,7 +422,7 @@ def jsonArrayAgg[A, CL <: Int](x: A)(using
         IrExpr.JsonArrayAggFunc(
             a.asExpr(x).expr,
             Nil,
+            onNull,
             None
-
         )
     )

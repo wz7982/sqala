@@ -63,6 +63,55 @@ enum IrWindowFrameBound:
 case class IrJsonObjectItem(key: IrExpr, value: IrExpr)
 
 /**
+ * A `PASSING` argument of a JSON path expression.
+ */
+case class IrJsonPassingItem(expr: IrExpr, alias: String)
+
+/**
+ * `ON EMPTY` behavior for `JSON_QUERY`. `Default` carries an `IrExpr`
+ * that is lowered to an AST expression only when the whole tree is
+ * finalized.
+ */
+enum IrJsonQueryEmptyBehavior:
+    case Error
+    case Null
+    case EmptyObject
+    case EmptyArray
+    case Default(expr: IrExpr)
+
+/**
+ * `ON ERROR` behavior for `JSON_QUERY`. `Default` carries an `IrExpr`
+ * that is lowered to an AST expression only when the whole tree is
+ * finalized.
+ */
+enum IrJsonQueryErrorBehavior:
+    case Error
+    case Null
+    case EmptyObject
+    case EmptyArray
+    case Default(expr: IrExpr)
+
+/**
+ * `ON EMPTY` behavior for `JSON_VALUE`. `Default` carries an `IrExpr`
+ * that is lowered to an AST expression only when the whole tree is
+ * finalized.
+ */
+enum IrJsonValueEmptyBehavior:
+    case Error
+    case Null
+    case Default(expr: IrExpr)
+
+/**
+ * `ON ERROR` behavior for `JSON_VALUE`. `Default` carries an `IrExpr`
+ * that is lowered to an AST expression only when the whole tree is
+ * finalized.
+ */
+enum IrJsonValueErrorBehavior:
+    case Error
+    case Null
+    case Default(expr: IrExpr)
+
+/**
  * A single `ORDER BY` item.
  */
 case class IrOrderingItem(

@@ -251,33 +251,33 @@ class I1_Expr extends munit.FunSuite:
             lines("SELECT", """    JSON("t") AS "x"""")
         )
         assertEquals(
-            pgExpr(IrExpr.JsonQueryFunc(col("j"), s("$.a"))),
+            pgExpr(IrExpr.JsonQueryFunc(col("j"), s("$.a"), Nil, None, None, None, None)),
             lines("SELECT", """    JSON_QUERY("j", '$.a') AS "x"""")
         )
         assertEquals(
-            pgExpr(IrExpr.JsonValueFunc(col("j"), s("$.a"))),
+            pgExpr(IrExpr.JsonValueFunc(col("j"), s("$.a"), Nil, None, None, None)),
             lines("SELECT", """    JSON_VALUE("j", '$.a') AS "x"""")
         )
         assertEquals(
-            pgExpr(IrExpr.JsonExistsFunc(col("j"), s("$.a"))),
+            pgExpr(IrExpr.JsonExistsFunc(col("j"), s("$.a"), Nil, None)),
             lines("SELECT", """    JSON_EXISTS("j", '$.a') AS "x"""")
         )
         assertEquals(
-            pgExpr(IrExpr.JsonObjectFunc(List(IrJsonObjectItem(s("k"), col("v"))))),
+            pgExpr(IrExpr.JsonObjectFunc(List(IrJsonObjectItem(s("k"), col("v"))), None)),
             lines("SELECT", """    JSON_OBJECT('k' VALUE "v") AS "x"""")
         )
         assertEquals(
-            pgExpr(IrExpr.JsonArrayFunc(List(col("a"), col("b")))),
+            pgExpr(IrExpr.JsonArrayFunc(List(col("a"), col("b")), None)),
             lines("SELECT", """    JSON_ARRAY("a", "b") AS "x"""")
         )
 
     test("json aggregates carry order by and filter"):
         assertEquals(
-            pgExpr(IrExpr.JsonObjectAggFunc(IrJsonObjectItem(s("k"), col("v")), Some(col("f")))),
+            pgExpr(IrExpr.JsonObjectAggFunc(IrJsonObjectItem(s("k"), col("v")), None, Some(col("f")))),
             lines("SELECT", """    JSON_OBJECTAGG('k' VALUE "v") FILTER (WHERE "f") AS "x"""")
         )
         assertEquals(
-            pgExpr(IrExpr.JsonArrayAggFunc(col("v"), List(IrOrderingItem(col("v"), SqlOrdering.Asc, None)), None)),
+            pgExpr(IrExpr.JsonArrayAggFunc(col("v"), List(IrOrderingItem(col("v"), SqlOrdering.Asc, None)), None, None)),
             lines("SELECT", """    JSON_ARRAYAGG("v" ORDER BY "v" ASC) AS "x"""")
         )
 

@@ -1,0 +1,205 @@
+package sqala.test
+
+import sqala.static.dsl.*
+import sqala.static.ext.dsl.*
+import sqala.test.ExtFixture.*
+
+/**
+ * JSON table behavior clauses: path-column `FORMAT JSON`, wrapper,
+ * quotes, `ON EMPTY` and `ON ERROR`; EXISTS column `ON ERROR`; table
+ * `ON ERROR`, `PASSING` and path alias; nested path alias. Covers the
+ * generated sql and the per-position variant subset rules.
+ */
+class J6_JsonTableClauses extends munit.FunSuite:
+    test("jsonTable path column format prints the expected sql"):
+        assertEquals(
+            sql(from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a", format = formatJson))))).map(t => t.a)),
+            lines(
+                "SELECT",
+                """    "t1"."c1" AS "c1"""",
+                "FROM",
+                "    JSON_TABLE(",
+                "        '{}', '$' COLUMNS(",
+                """            "c1" INTEGER FORMAT JSON PATH '$.a'""",
+                "        )",
+                """    ) AS "t1""""
+            )
+        )
+
+    test("jsonTable path column wrapper and quotes print the expected sql"):
+        assertEquals(
+            sql(from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a", wrapper = withArrayWrapper, quotes = keepQuotes))))).map(t => t.a)),
+            lines(
+                "SELECT",
+                """    "t1"."c1" AS "c1"""",
+                "FROM",
+                "    JSON_TABLE(",
+                "        '{}', '$' COLUMNS(",
+                """            "c1" INTEGER PATH '$.a' WITH ARRAY WRAPPER KEEP QUOTES""",
+                "        )",
+                """    ) AS "t1""""
+            )
+        )
+
+    test("jsonTable path column onEmpty and onError print the expected sql"):
+        assertEquals(
+            sql(from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a", onEmpty = nullOnEmpty, onError = errorOnError))))).map(t => t.a)),
+            lines(
+                "SELECT",
+                """    "t1"."c1" AS "c1"""",
+                "FROM",
+                "    JSON_TABLE(",
+                "        '{}', '$' COLUMNS(",
+                """            "c1" INTEGER PATH '$.a' NULL ON EMPTY ERROR ON ERROR""",
+                "        )",
+                """    ) AS "t1""""
+            )
+        )
+        assertEquals(
+            sql(from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a", onEmpty = defaultOnEmpty(0)))))).map(t => t.a)),
+            lines(
+                "SELECT",
+                """    "t1"."c1" AS "c1"""",
+                "FROM",
+                "    JSON_TABLE(",
+                "        '{}', '$' COLUMNS(",
+                """            "c1" INTEGER PATH '$.a' DEFAULT 0 ON EMPTY""",
+                "        )",
+                """    ) AS "t1""""
+            )
+        )
+
+    test("jsonTable path column combines all clauses"):
+        assertEquals(
+            sql(from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a", format = formatJson, wrapper = withConditionalArrayWrapper, quotes = omitQuotesOnScalarString, onEmpty = emptyArrayOnEmpty, onError = defaultOnError(0)))))).map(t => t.a)),
+            lines(
+                "SELECT",
+                """    "t1"."c1" AS "c1"""",
+                "FROM",
+                "    JSON_TABLE(",
+                "        '{}', '$' COLUMNS(",
+                """            "c1" INTEGER FORMAT JSON PATH '$.a' WITH CONDITIONAL ARRAY WRAPPER OMIT QUOTES ON SCALAR STRING EMPTY ARRAY ON EMPTY DEFAULT 0 ON ERROR""",
+                "        )",
+                """    ) AS "t1""""
+            )
+        )
+
+    test("jsonTable exists column onError prints the expected sql"):
+        assertEquals(
+            sql(from(jsonTable("{}", "$", columns((e = existsColumn("$.c", onError = falseOnError))))).map(t => t.e)),
+            lines(
+                "SELECT",
+                """    "t1"."c1" AS "c1"""",
+                "FROM",
+                "    JSON_TABLE(",
+                "        '{}', '$' COLUMNS(",
+                """            "c1" BOOLEAN EXISTS PATH '$.c' FALSE ON ERROR""",
+                "        )",
+                """    ) AS "t1""""
+            )
+        )
+
+    test("jsonTable onError prints the expected sql"):
+        assertEquals(
+            sql(from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a"))), onError = emptyOnError)).map(t => t.a)),
+            lines(
+                "SELECT",
+                """    "t1"."c1" AS "c1"""",
+                "FROM",
+                "    JSON_TABLE(",
+                "        '{}', '$' COLUMNS(",
+                """            "c1" INTEGER PATH '$.a'""",
+                "        )",
+                "        EMPTY ON ERROR",
+                """    ) AS "t1""""
+            )
+        )
+        assertEquals(
+            sql(from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a"))), onError = errorOnError)).map(t => t.a)),
+            lines(
+                "SELECT",
+                """    "t1"."c1" AS "c1"""",
+                "FROM",
+                "    JSON_TABLE(",
+                "        '{}', '$' COLUMNS(",
+                """            "c1" INTEGER PATH '$.a'""",
+                "        )",
+                "        ERROR ON ERROR",
+                """    ) AS "t1""""
+            )
+        )
+        assertEquals(
+            sql(from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a"))), onError = emptyArrayOnError)).map(t => t.a)),
+            lines(
+                "SELECT",
+                """    "t1"."c1" AS "c1"""",
+                "FROM",
+                "    JSON_TABLE(",
+                "        '{}', '$' COLUMNS(",
+                """            "c1" INTEGER PATH '$.a'""",
+                "        )",
+                "        EMPTY ARRAY ON ERROR",
+                """    ) AS "t1""""
+            )
+        )
+
+    test("jsonTable path alias prints the expected sql"):
+        assertEquals(
+            sql(from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a"))), pathAlias = "p")).map(t => t.a)),
+            lines(
+                "SELECT",
+                """    "t1"."c1" AS "c1"""",
+                "FROM",
+                "    JSON_TABLE(",
+                """        '{}', '$' AS "p" COLUMNS(""",
+                """            "c1" INTEGER PATH '$.a'""",
+                "        )",
+                """    ) AS "t1""""
+            )
+        )
+
+    test("jsonTable nested path alias prints the expected sql"):
+        assertEquals(
+            sql(from(jsonTable("{}", "$", columns((n = nestedColumns("$.obj", "o")((b = pathColumn[String]("$.b"))))))).map(t => t.b)),
+            lines(
+                "SELECT",
+                """    "t1"."c1" AS "c1"""",
+                "FROM",
+                "    JSON_TABLE(",
+                "        '{}', '$' COLUMNS(",
+                """            NESTED PATH '$.obj' AS "o" COLUMNS(""",
+                """                "c1" VARCHAR PATH '$.b'""",
+                "            )",
+                "        )",
+                """    ) AS "t1""""
+            )
+        )
+
+    test("jsonTable passing prints the expected sql"):
+        assertEquals(
+            sql(from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a"))), passing = (1, "x"))).map(t => t.a)),
+            lines(
+                "SELECT",
+                """    "t1"."c1" AS "c1"""",
+                "FROM",
+                "    JSON_TABLE(",
+                """        '{}', '$' PASSING 1 AS "x" COLUMNS(""",
+                """            "c1" INTEGER PATH '$.a'""",
+                "        )",
+                """    ) AS "t1""""
+            )
+        )
+
+    test("json table clauses reject variants outside the position subset"):
+        assert(
+            compileErrors("""from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a", onError = trueOnError))))).map(t => t.a)""")
+                .contains("jsonQuery onError accepts errorOnError, nullOnError, emptyObjectOnError, emptyArrayOnError, or defaultOnError.")
+        )
+        assert(
+            compileErrors("""from(jsonTable("{}", "$", columns((e = existsColumn("$.c", onError = nullOnError))))).map(t => t.e)""")
+                .contains("jsonExists onError accepts errorOnError, trueOnError, falseOnError, or unknownOnError.")
+        )
+        assert(
+            compileErrors("""from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a"))), onError = nullOnError)).map(t => t.a)""")
+                .contains("jsonTable onError accepts errorOnError, emptyOnError, or emptyArrayOnError.")
+        )

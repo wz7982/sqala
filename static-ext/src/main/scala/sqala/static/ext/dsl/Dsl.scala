@@ -1,6 +1,6 @@
 package sqala.static.ext.dsl
 
-import sqala.ast.expr.SqlMatchPhase
+import sqala.ast.expr.*
 import sqala.ir.{IrExpr, IrRowPatternTerm, IrTable}
 import sqala.metadata.{AsSqlExpr, TableMacro, TableMetaData}
 import sqala.static.dsl.*
@@ -112,10 +112,13 @@ def unnestWithOrdinal[T, CL <: Int](x: T)(using
  * )
  * }}}
  */
-def jsonTable[E, N <: Tuple, V <: Tuple, CL <: Int](
+def jsonTable[E, N <: Tuple, V <: Tuple, CL <: Int, PK <: Tuple, ER](
     expr: E,
     path: String,
-    columns: JsonContext ?=> JsonColumns[N, V]
+    columns: JsonContext ?=> JsonColumns[N, V],
+    passing: PK = EmptyTuple,
+    onError: ER = unsetOnError,
+    pathAlias: String = ""
 )(using
     qc: QueryContext[CL],
     a: AsExpr[E, CL],
@@ -125,10 +128,20 @@ def jsonTable[E, N <: Tuple, V <: Tuple, CL <: Int](
     kt: KindToTuple[a.K],
     i: CanInSimpleClause[kt.R, "jsonTable"],
     e: ExcludeCurrentLevelColumn[kt.R, CL],
-    c: CombineKindTuple[EmptyTuple, e.R]
-): FromJson[JsonColumnNameFlatten[N, V], tt.R, c.R, CL] =
+    c: CombineKindTuple[EmptyTuple, e.R],
+    pp: AsJsonPassing[PK],
+    cr: CanInJsonTableError[ER],
+    pc: CombineKindTuple[c.R, pp.KS]
+): FromJson[JsonColumnNameFlatten[N, V], tt.R, pc.R, CL] =
     given JsonContext = JsonContext()
-    FromJson(a.asExpr(expr).expr, path, columns)
+    FromJson(
+        a.asExpr(expr).expr,
+        path,
+        Option.when(pathAlias.nonEmpty)(pathAlias),
+        columns,
+        pp.asPassingItems(passing),
+        cr.convert(onError)
+    )
 
 /**
  * Creates an ordinality column for `jsonTable`. Maps to
@@ -153,13 +166,22 @@ final class JsonPathColumnPart[T]:
      * pathColumn[Int]("$.a")
      * }}}
      */
-    def apply[CL <: Int](path: String)(using
+    def apply[CL <: Int, E, ER](
+        path: String,
+        format: Option[SqlJsonOutputFormat] = None,
+        wrapper: Option[SqlJsonQueryWrapperBehavior] = None,
+        quotes: Option[SqlJsonQueryQuotesBehavior] = None,
+        onEmpty: E = unsetOnEmpty,
+        onError: ER = unsetOnError
+    )(using
         qc: QueryContext[CL],
         jc: JsonContext,
         as: ValidateArgType[AsSqlExpr, T, "scalar"],
-        a: AsSqlExpr[T]
+        a: AsSqlExpr[T],
+        ce: CanInJsonQueryEmpty[E],
+        cr: CanInJsonQueryError[ER]
     ): JsonPathColumn[T] =
-        JsonPathColumn(path, a.sqlType)
+        JsonPathColumn(path, a.sqlType, format, wrapper, quotes, ce.convert(onEmpty), cr.convert(onError))
 
 /**
  * Creates a path column definition for `jsonTable`. Maps to
@@ -180,11 +202,12 @@ def pathColumn[T: AsSqlExpr]: JsonPathColumnPart[T] =
  * existsColumn("$.c")
  * }}}
  */
-def existsColumn[CL <: Int](path: String)(using
-    QueryContext[CL],
-    JsonContext,
+def existsColumn[CL <: Int, ER](path: String, onError: ER = unsetOnError)(using
+    qc: QueryContext[CL],
+    jc: JsonContext,
+    cr: CanInJsonExistsError[ER]
 ): JsonExistsColumn =
-    JsonExistsColumn(path)
+    JsonExistsColumn(path, cr.convert(onError))
 
 /**
  * Defines nested columns at a JSON path for `jsonTable`. Maps to
@@ -205,7 +228,28 @@ def nestedColumns[N <: Tuple, V <: Tuple, CL <: Int](
 )(
     c: JsonContext ?=> NamedTuple[N, V]
 ): JsonNestedColumns[N, V] =
-    JsonNestedColumns(path, c.toTuple)
+    JsonNestedColumns(path, None, c.toTuple)
+
+/**
+ * Defines nested columns at a JSON path with a path alias for
+ * `jsonTable`. Maps to `NESTED PATH "$.path" AS alias COLUMNS(...)`.
+ *
+ * {{{
+ * nestedColumns("$.obj", "o")((
+ *     b = pathColumn[String]("$.b")
+ * ))
+ * }}}
+ */
+def nestedColumns[N <: Tuple, V <: Tuple, CL <: Int](
+    path: String,
+    pathAlias: String
+)(using
+    QueryContext[CL],
+    JsonContext
+)(
+    c: JsonContext ?=> NamedTuple[N, V]
+): JsonNestedColumns[N, V] =
+    JsonNestedColumns(path, Some(pathAlias), c.toTuple)
 
 /**
  * Creates a column list for `jsonTable`. Maps to

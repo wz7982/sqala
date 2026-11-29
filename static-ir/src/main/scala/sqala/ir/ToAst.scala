@@ -128,17 +128,45 @@ class ToAst:
             None
         )
 
+    private def jsonQueryEmptyToAst(x: IrJsonQueryEmptyBehavior): SqlJsonQueryEmptyBehavior =
+        x match
+            case IrJsonQueryEmptyBehavior.Error => SqlJsonQueryEmptyBehavior.Error
+            case IrJsonQueryEmptyBehavior.Null => SqlJsonQueryEmptyBehavior.Null
+            case IrJsonQueryEmptyBehavior.EmptyObject => SqlJsonQueryEmptyBehavior.EmptyObject
+            case IrJsonQueryEmptyBehavior.EmptyArray => SqlJsonQueryEmptyBehavior.EmptyArray
+            case IrJsonQueryEmptyBehavior.Default(expr) => SqlJsonQueryEmptyBehavior.Default(exprToAst(expr))
+
+    private def jsonQueryErrorToAst(x: IrJsonQueryErrorBehavior): SqlJsonQueryErrorBehavior =
+        x match
+            case IrJsonQueryErrorBehavior.Error => SqlJsonQueryErrorBehavior.Error
+            case IrJsonQueryErrorBehavior.Null => SqlJsonQueryErrorBehavior.Null
+            case IrJsonQueryErrorBehavior.EmptyObject => SqlJsonQueryErrorBehavior.EmptyObject
+            case IrJsonQueryErrorBehavior.EmptyArray => SqlJsonQueryErrorBehavior.EmptyArray
+            case IrJsonQueryErrorBehavior.Default(expr) => SqlJsonQueryErrorBehavior.Default(exprToAst(expr))
+
+    private def jsonValueEmptyToAst(x: IrJsonValueEmptyBehavior): SqlJsonValueEmptyBehavior =
+        x match
+            case IrJsonValueEmptyBehavior.Error => SqlJsonValueEmptyBehavior.Error
+            case IrJsonValueEmptyBehavior.Null => SqlJsonValueEmptyBehavior.Null
+            case IrJsonValueEmptyBehavior.Default(expr) => SqlJsonValueEmptyBehavior.Default(exprToAst(expr))
+
+    private def jsonValueErrorToAst(x: IrJsonValueErrorBehavior): SqlJsonValueErrorBehavior =
+        x match
+            case IrJsonValueErrorBehavior.Error => SqlJsonValueErrorBehavior.Error
+            case IrJsonValueErrorBehavior.Null => SqlJsonValueErrorBehavior.Null
+            case IrJsonValueErrorBehavior.Default(expr) => SqlJsonValueErrorBehavior.Default(exprToAst(expr))
+
     private def jsonTableToAst(table: IrTable.Json): SqlTable.Json =
         def jsonColumnToAst(column: IrJsonColumn): SqlJsonColumn =
             column match
                 case IrJsonColumn.Ordinality(name) =>
                     SqlJsonColumn.Ordinality(name)
-                case IrJsonColumn.Column(name, t, path) =>
+                case IrJsonColumn.Column(name, t, path, format, wrapper, quotes, onEmpty, onError) =>
                     val pathAst = path.map(exprToAst)
-                    SqlJsonColumn.Column(name, t, None, pathAst, None, None, None, None)
-                case IrJsonColumn.Exists(name, t, path) =>
+                    SqlJsonColumn.Column(name, t, format, pathAst, wrapper, quotes, onEmpty.map(jsonQueryEmptyToAst), onError.map(jsonQueryErrorToAst))
+                case IrJsonColumn.Exists(name, t, path, onError) =>
                     val pathAst = path.map(exprToAst)
-                    SqlJsonColumn.Exists(name, t, pathAst, None)
+                    SqlJsonColumn.Exists(name, t, pathAst, onError)
                 case IrJsonColumn.Nested(path, pathAlias, columns) =>
                     val pathAst = exprToAst(path)
                     val columnsAst = columns.map(jsonColumnToAst)
@@ -147,15 +175,16 @@ class ToAst:
         val exprAst = exprToAst(table.expr)
         val pathAst = exprToAst(table.path)
         val columnsAst = table.columns.map(jsonColumnToAst)
+        val passingAst = table.passingItems.map(p => SqlJsonPassingItem(exprToAst(p.expr), p.alias))
         val alias = fetchAlias(table)
         SqlTable.Json(
             table.withLateral,
             exprAst,
             pathAst,
             table.pathAlias,
-            Nil,
+            passingAst,
             columnsAst,
-            None,
+            table.onError,
             tableAliasToAst(alias, table.columnAliases),
             None
         )
@@ -443,34 +472,37 @@ class ToAst:
                 SqlExpr.PositionFunc(exprToAst(expr), exprToAst(in))
             case IrExpr.ExtractFunc(unit, expr) =>
                 SqlExpr.ExtractFunc(unit, exprToAst(expr))
-            case IrExpr.JsonObjectAggFunc(item, filter) =>
+            case IrExpr.JsonObjectAggFunc(item, nullConstructor, filter) =>
                 val itemAst = SqlJsonObjectItem(exprToAst(item.key), exprToAst(item.value))
                 val filterAst = filter.map(exprToAst)
-                SqlExpr.JsonObjectAggFunc(itemAst, None, None, None, filterAst)
-            case IrExpr.JsonArrayAggFunc(value, orderBy, filter) =>
+                SqlExpr.JsonObjectAggFunc(itemAst, nullConstructor, None, None, filterAst)
+            case IrExpr.JsonArrayAggFunc(value, orderBy, nullConstructor, filter) =>
                 val itemAst = SqlJsonArrayItem(exprToAst(value), None)
                 val orderByAst = orderBy.map(orderingItemToAst)
                 val filterAst = filter.map(exprToAst)
-                SqlExpr.JsonArrayAggFunc(itemAst, orderByAst, None, None, filterAst)
+                SqlExpr.JsonArrayAggFunc(itemAst, orderByAst, nullConstructor, None, filterAst)
             case IrExpr.JsonSerializeFunc(expr) =>
                 SqlExpr.JsonSerializeFunc(exprToAst(expr), None)
             case IrExpr.JsonParseFunc(expr) =>
                 SqlExpr.JsonParseFunc(exprToAst(expr), None, None)
-            case IrExpr.JsonQueryFunc(expr, path) =>
-                SqlExpr.JsonQueryFunc(exprToAst(expr), exprToAst(path), Nil, None, None, None, None, None)
-            case IrExpr.JsonValueFunc(expr, path) =>
-                SqlExpr.JsonValueFunc(exprToAst(expr), exprToAst(path), Nil, None, None, None)
-            case IrExpr.JsonExistsFunc(expr, path) =>
-                SqlExpr.JsonExistsFunc(exprToAst(expr), exprToAst(path), Nil, None)
-            case IrExpr.JsonObjectFunc(items) =>
+            case IrExpr.JsonQueryFunc(expr, path, passingItems, wrapper, quotes, onEmpty, onError) =>
+                val passingAst = passingItems.map(p => SqlJsonPassingItem(exprToAst(p.expr), p.alias))
+                SqlExpr.JsonQueryFunc(exprToAst(expr), exprToAst(path), passingAst, None, wrapper, quotes, onEmpty.map(jsonQueryEmptyToAst), onError.map(jsonQueryErrorToAst))
+            case IrExpr.JsonValueFunc(expr, path, passingItems, output, onEmpty, onError) =>
+                val passingAst = passingItems.map(p => SqlJsonPassingItem(exprToAst(p.expr), p.alias))
+                SqlExpr.JsonValueFunc(exprToAst(expr), exprToAst(path), passingAst, output, onEmpty.map(jsonValueEmptyToAst), onError.map(jsonValueErrorToAst))
+            case IrExpr.JsonExistsFunc(expr, path, passingItems, onError) =>
+                val passingAst = passingItems.map(p => SqlJsonPassingItem(exprToAst(p.expr), p.alias))
+                SqlExpr.JsonExistsFunc(exprToAst(expr), exprToAst(path), passingAst, onError)
+            case IrExpr.JsonObjectFunc(items, nullConstructor) =>
                 SqlExpr.JsonObjectFunc(
                     items.map(i => SqlJsonObjectItem(exprToAst(i.key), exprToAst(i.value))),
-                    None,
+                    nullConstructor,
                     None,
                     None
                 )
-            case IrExpr.JsonArrayFunc(items) =>
-                SqlExpr.JsonArrayFunc(items.map(i => SqlJsonArrayItem(exprToAst(i), None)), None, None)
+            case IrExpr.JsonArrayFunc(items, nullConstructor) =>
+                SqlExpr.JsonArrayFunc(items.map(i => SqlJsonArrayItem(exprToAst(i), None)), nullConstructor, None)
             case IrExpr.CountAsteriskFunc(filter) =>
                 SqlExpr.CountAsteriskFunc(None, filter.map(exprToAst))
             case IrExpr.ListAggFunc(quantifier, expr, separator, withinGroup, filter) =>
