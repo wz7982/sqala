@@ -63,25 +63,25 @@ class L1_Printer_Clause extends munit.FunSuite:
             assertEquals(createSql(_.printNullsOrdering(o)), expected, name)
 
     test("ordering item defaults to ASC"):
-        assertEquals(createSql(_.printOrderingItem(SqlOrderingItem(col("a"), None, None))), """"a" ASC""")
+        assertEquals(createSql(_.printOrderingItem(SqlOrderingItem.Expr(col("a"), None, None))), """"a" ASC""")
         assertEquals(
-            createSql(_.printOrderingItem(SqlOrderingItem(col("a"), Some(SqlOrdering.Asc), None))),
+            createSql(_.printOrderingItem(SqlOrderingItem.Expr(col("a"), Some(SqlOrdering.Asc), None))),
             """"a" ASC"""
         )
         assertEquals(
-            createSql(_.printOrderingItem(SqlOrderingItem(col("a"), Some(SqlOrdering.Desc), None))),
+            createSql(_.printOrderingItem(SqlOrderingItem.Expr(col("a"), Some(SqlOrdering.Desc), None))),
             """"a" DESC"""
         )
 
     test("ordering item nulls suffix"):
         assertEquals(
             createSql(_.printOrderingItem(
-                SqlOrderingItem(col("a"), Some(SqlOrdering.Desc), Some(SqlNullsOrdering.Last))
+                SqlOrderingItem.Expr(col("a"), Some(SqlOrdering.Desc), Some(SqlNullsOrdering.Last))
             )),
             """"a" DESC NULLS LAST"""
         )
         assertEquals(
-            createSql(_.printOrderingItem(SqlOrderingItem(col("a"), None, Some(SqlNullsOrdering.First)))),
+            createSql(_.printOrderingItem(SqlOrderingItem.Expr(col("a"), None, Some(SqlNullsOrdering.First)))),
             """"a" ASC NULLS FIRST"""
         )
 

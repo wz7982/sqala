@@ -75,11 +75,12 @@ enum SqlTable:
      *
      * Renders as
      * `[LATERAL] GRAPH_TABLE("name"
-     *   MATCH pattern [, ...]
+     *   MATCH [match_mode] pattern [, ...]
+     *   [KEEP prefix]
      *   [WHERE expr]
      *   [rows_mode]
-     *   COLUMNS(column [, ...])
-     *   [EXPORT ALL SINGLETONS EXCEPT (pattern [, ...])|EXPORT SINGLETONS (pattern [, ...])|EXPORT NO SINGLETONS])
+     *   [COLUMNS(column [, ...])]
+     *   [EXPORT ALL SINGLETONS [EXCEPT (pattern [, ...])]|EXPORT SINGLETONS (pattern [, ...])|EXPORT NO SINGLETONS])
      *   [[AS] "alias" [("column_alias" [, ...])]]
      *   [match_recognize]`.
      */
@@ -88,9 +89,10 @@ enum SqlTable:
         name: String,
         matchMode: Option[SqlGraphMatchMode],
         patterns: NonEmptyList[SqlGraphPattern],
+        keep: Option[SqlGraphPathPrefix],
         where: Option[SqlExpr],
         rowsMode: Option[SqlGraphRowsMode],
-        columns: NonEmptyList[SqlSelectItem],
+        columns: List[SqlSelectItem],
         exportMode: Option[SqlGraphExportMode],
         alias: Option[SqlTableAlias],
         matchRecognize: Option[SqlMatchRecognize]

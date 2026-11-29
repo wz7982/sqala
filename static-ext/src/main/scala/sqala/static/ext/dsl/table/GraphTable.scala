@@ -648,7 +648,7 @@ final class GraphMatch[T, OKS <: Tuple, L <: Int](
             NonEmptyList(
                 IrGraphPattern(
                     None,
-                    patterns.reduce((x, y) => IrGraphPatternTerm.And(x, y))
+                    patterns.reduce((x, y) => IrGraphPatternTerm.Concatenation(x, y))
                 ),
                 Nil
             ),

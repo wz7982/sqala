@@ -8,7 +8,7 @@ object JsonFixture:
     def num(n: Int): SqlExpr = SqlExpr.NumberLiteral(n)
     def str(s: String): SqlExpr = SqlExpr.StringLiteral(s)
     def path: SqlExpr = str("$.a")
-    def ordAsc(e: SqlExpr): SqlOrderingItem = SqlOrderingItem(e, Some(SqlOrdering.Asc), None)
+    def ordAsc(e: SqlExpr): SqlOrderingItem = SqlOrderingItem.Expr(e, Some(SqlOrdering.Asc), None)
     def gt(e: SqlExpr, n: Int): SqlExpr = SqlExpr.Binary(e, SqlBinaryOperator.GreaterThan, num(n))
 
     val output: SqlJsonOutput = SqlJsonOutput(SqlType.Varchar(Some(100)), None)

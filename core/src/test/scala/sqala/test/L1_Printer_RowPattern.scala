@@ -30,7 +30,7 @@ class L1_Printer_RowPattern extends munit.FunSuite:
 
     test("row pattern coverage"):
         assertCoverage[SqlRowPatternQuantifier]("Asterisk", "Plus", "Question", "Between", "Quantity")
-        assertCoverage[SqlRowPatternTerm]("Pattern", "Circumflex", "Dollar", "Exclusion", "Permute", "Then", "Or")
+        assertCoverage[SqlRowPatternTerm]("Pattern", "Circumflex", "Dollar", "Exclusion", "Permute", "Concatenation", "Union")
         assertCoverage[SqlRowPatternSkipMode]("ToNextRow", "PastLastRow", "ToFirst", "ToLast", "To")
         assertCoverage[SqlRowPatternStrategy]("Initial", "Seek")
         assertCoverage[SqlRecognizePatternRowsMode]("OneRow", "AllRows")
@@ -65,33 +65,33 @@ class L1_Printer_RowPattern extends munit.FunSuite:
 
     test("then and or"):
         assertEquals(
-            createSql(_.printRowPatternTerm(SqlRowPatternTerm.Then(pat("A"), pat("B"), None))),
+            createSql(_.printRowPatternTerm(SqlRowPatternTerm.Concatenation(pat("A"), pat("B"), None))),
             """"A" "B""""
         )
         assertEquals(
-            createSql(_.printRowPatternTerm(SqlRowPatternTerm.Or(pat("A"), pat("B"), None))),
+            createSql(_.printRowPatternTerm(SqlRowPatternTerm.Union(pat("A"), pat("B"), None))),
             """"A" | "B""""
         )
 
     test("alternation nested in a sequence is parenthesized"):
-        val or = SqlRowPatternTerm.Or(pat("A"), pat("B"), None)
+        val or = SqlRowPatternTerm.Union(pat("A"), pat("B"), None)
         assertEquals(
-            createSql(_.printRowPatternTerm(SqlRowPatternTerm.Then(or, pat("C"), None))),
+            createSql(_.printRowPatternTerm(SqlRowPatternTerm.Concatenation(or, pat("C"), None))),
             """("A" | "B") "C""""
         )
         assertEquals(
-            createSql(_.printRowPatternTerm(SqlRowPatternTerm.Then(pat("C"), or, None))),
+            createSql(_.printRowPatternTerm(SqlRowPatternTerm.Concatenation(pat("C"), or, None))),
             """"C" ("A" | "B")"""
         )
 
     test("quantified compound terms are parenthesized"):
         val q = Some(SqlRowPatternQuantifier.Plus(false))
         assertEquals(
-            createSql(_.printRowPatternTerm(SqlRowPatternTerm.Then(pat("A"), pat("B"), q))),
+            createSql(_.printRowPatternTerm(SqlRowPatternTerm.Concatenation(pat("A"), pat("B"), q))),
             """("A" "B")+"""
         )
         assertEquals(
-            createSql(_.printRowPatternTerm(SqlRowPatternTerm.Or(pat("A"), pat("B"), q))),
+            createSql(_.printRowPatternTerm(SqlRowPatternTerm.Union(pat("A"), pat("B"), q))),
             """("A" | "B")+"""
         )
 

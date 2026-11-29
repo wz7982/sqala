@@ -100,7 +100,7 @@ case class IrGraphPattern(
 
 /**
  * A graph pattern term: a quantified sub-term, vertex, edge, or a
- * conjunction/disjunction/alternation of sub-terms.
+ * concatenation/union/alternation of sub-terms.
  */
 enum IrGraphPatternTerm:
     case Quantified(
@@ -119,11 +119,11 @@ enum IrGraphPatternTerm:
         where: Option[IrExpr],
         rightSymbol: SqlGraphSymbol
     )
-    case And(
+    case Concatenation(
         left: IrGraphPatternTerm,
         right: IrGraphPatternTerm
     )
-    case Or(
+    case Union(
         left: IrGraphPatternTerm,
         right: IrGraphPatternTerm
     )
@@ -172,8 +172,8 @@ enum IrRowPatternQuantifier:
 
 /**
  * A term of a `MATCH_RECOGNIZE` row pattern: a pattern variable, the
- * `^`/`$` anchors, an exclusion, a permutation, a concatenation (`then`),
- * or an alternation (`or`), each with an optional quantifier.
+ * `^`/`$` anchors, an exclusion, a permutation, a concatenation,
+ * or a union, each with an optional quantifier.
  */
 enum IrRowPatternTerm(val quantifier: Option[IrRowPatternQuantifier]):
     case Pattern(
@@ -194,12 +194,12 @@ enum IrRowPatternTerm(val quantifier: Option[IrRowPatternQuantifier]):
         terms: NonEmptyList[IrRowPatternTerm],
         override val quantifier: Option[IrRowPatternQuantifier]
     ) extends IrRowPatternTerm(quantifier)
-    case Then(
+    case Concatenation(
         left: IrRowPatternTerm,
         right: IrRowPatternTerm,
         override val quantifier: Option[IrRowPatternQuantifier]
     ) extends IrRowPatternTerm(quantifier)
-    case Or(
+    case Union(
         left: IrRowPatternTerm,
         right: IrRowPatternTerm,
         override val quantifier: Option[IrRowPatternQuantifier]

@@ -432,7 +432,7 @@ final class Expr(private[sqala] val expr: SqlExpr):
      * }}}
      */
     def asc: Order =
-        Order(SqlOrderingItem(asSqlExpr, Some(SqlOrdering.Asc), None))
+        Order(SqlOrderingItem.Expr(asSqlExpr, Some(SqlOrdering.Asc), None))
 
     /**
      * Orders the expression in ascending order with `NULLS FIRST`.
@@ -443,7 +443,7 @@ final class Expr(private[sqala] val expr: SqlExpr):
      * }}}
      */
     def ascNullsFirst: Order =
-        Order(SqlOrderingItem(asSqlExpr, Some(SqlOrdering.Asc), Some(SqlNullsOrdering.First)))
+        Order(SqlOrderingItem.Expr(asSqlExpr, Some(SqlOrdering.Asc), Some(SqlNullsOrdering.First)))
 
     /**
      * Orders the expression in ascending order with `NULLS LAST`.
@@ -454,7 +454,7 @@ final class Expr(private[sqala] val expr: SqlExpr):
      * }}}
      */
     def ascNullsLast: Order =
-        Order(SqlOrderingItem(asSqlExpr, Some(SqlOrdering.Asc), Some(SqlNullsOrdering.Last)))
+        Order(SqlOrderingItem.Expr(asSqlExpr, Some(SqlOrdering.Asc), Some(SqlNullsOrdering.Last)))
 
     /**
      * Orders the expression in descending order. Maps to `expr DESC`.
@@ -464,7 +464,7 @@ final class Expr(private[sqala] val expr: SqlExpr):
      * }}}
      */
     def desc: Order =
-        Order(SqlOrderingItem(asSqlExpr, Some(SqlOrdering.Desc), None))
+        Order(SqlOrderingItem.Expr(asSqlExpr, Some(SqlOrdering.Desc), None))
 
     /**
      * Orders the expression in descending order with `NULLS FIRST`.
@@ -475,7 +475,7 @@ final class Expr(private[sqala] val expr: SqlExpr):
      * }}}
      */
     def descNullsFirst: Order =
-        Order(SqlOrderingItem(asSqlExpr, Some(SqlOrdering.Desc), Some(SqlNullsOrdering.First)))
+        Order(SqlOrderingItem.Expr(asSqlExpr, Some(SqlOrdering.Desc), Some(SqlNullsOrdering.First)))
 
     /**
      * Orders the expression in descending order with `NULLS LAST`.
@@ -486,7 +486,7 @@ final class Expr(private[sqala] val expr: SqlExpr):
      * }}}
      */
     def descNullsLast: Order =
-        Order(SqlOrderingItem(asSqlExpr, Some(SqlOrdering.Desc), Some(SqlNullsOrdering.Last)))
+        Order(SqlOrderingItem.Expr(asSqlExpr, Some(SqlOrdering.Desc), Some(SqlNullsOrdering.Last)))
 
     /**
      * References `N PRECEDING` in a window frame. Used as a frame bound

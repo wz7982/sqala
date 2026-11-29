@@ -106,7 +106,7 @@ class L2_Dialect extends munit.FunSuite:
     test("mysql values query keeps ORDER BY and limit"):
         val q: SqlQuery.Values = SqlQuery.Values(
             nel(nel(num(1))),
-            List(SqlOrderingItem(col("a"), Some(SqlOrdering.Desc), None)),
+            List(SqlOrderingItem.Expr(col("a"), Some(SqlOrdering.Desc), None)),
             Some(rowOnly)
         )
         val printed = mysql(_.printValuesQuery(q))
@@ -138,7 +138,7 @@ class L2_Dialect extends munit.FunSuite:
         assertEquals(mysql(_.printExpr(listAgg)), "GROUP_CONCAT(`a` SEPARATOR ',')")
 
     test("listagg with within group per dialect"):
-        val q = listAgg.copy(withinGroup = List(SqlOrderingItem(col("b"), None, None)))
+        val q = listAgg.copy(withinGroup = List(SqlOrderingItem.Expr(col("b"), None, None)))
         assertEquals(postgres(_.printExpr(q)), """STRING_AGG("a", ',' ORDER BY "b" ASC)""")
         assertEquals(sqlserver(_.printExpr(q)), """STRING_AGG([a], N',') WITHIN GROUP (ORDER BY [b] ASC)""")
         assertEquals(mysql(_.printExpr(q)), "GROUP_CONCAT(`a` ORDER BY `b` ASC SEPARATOR ',')")
@@ -159,7 +159,7 @@ class L2_Dialect extends munit.FunSuite:
         )
 
     test("nulls ordering emulation"):
-        val ascLast = SqlOrderingItem(col("a"), Some(SqlOrdering.Asc), Some(SqlNullsOrdering.Last))
+        val ascLast = SqlOrderingItem.Expr(col("a"), Some(SqlOrdering.Asc), Some(SqlNullsOrdering.Last))
         assertEquals(
             mysql(_.printOrderingItem(ascLast)),
             """CASE WHEN `a` IS NULL THEN 1 ELSE 0 END ASC, `a` ASC"""
@@ -171,9 +171,9 @@ class L2_Dialect extends munit.FunSuite:
         assertEquals(postgres(_.printOrderingItem(ascLast)), """"a" ASC NULLS LAST""")
 
     test("nulls ordering that matches the native default is not emulated"):
-        val ascFirst = SqlOrderingItem(col("a"), Some(SqlOrdering.Asc), Some(SqlNullsOrdering.First))
+        val ascFirst = SqlOrderingItem.Expr(col("a"), Some(SqlOrdering.Asc), Some(SqlNullsOrdering.First))
         assertEquals(mysql(_.printOrderingItem(ascFirst)), "`a` ASC")
-        val descLast = SqlOrderingItem(col("a"), Some(SqlOrdering.Desc), Some(SqlNullsOrdering.Last))
+        val descLast = SqlOrderingItem.Expr(col("a"), Some(SqlOrdering.Desc), Some(SqlNullsOrdering.Last))
         assertEquals(mysql(_.printOrderingItem(descLast)), "`a` DESC")
 
     test("oracle and sqlserver omit RECURSIVE"):

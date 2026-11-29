@@ -13,8 +13,8 @@ object QueryFixture:
     def num(n: Int): SqlExpr = SqlExpr.NumberLiteral(n)
     def str(s: String): SqlExpr = SqlExpr.StringLiteral(s)
     def nel[A](h: A, t: A*): NonEmptyList[A] = NonEmptyList(h, t.toList)
-    def ord(e: SqlExpr): SqlOrderingItem = SqlOrderingItem(e, None, None)
-    def ordDesc(e: SqlExpr): SqlOrderingItem = SqlOrderingItem(e, Some(SqlOrdering.Desc), None)
+    def ord(e: SqlExpr): SqlOrderingItem = SqlOrderingItem.Expr(e, None, None)
+    def ordDesc(e: SqlExpr): SqlOrderingItem = SqlOrderingItem.Expr(e, Some(SqlOrdering.Desc), None)
     def eqTo(e: SqlExpr, v: SqlExpr): SqlExpr = SqlExpr.Binary(e, SqlBinaryOperator.Equal, v)
     def gt(e: SqlExpr, n: Int): SqlExpr = SqlExpr.Binary(e, SqlBinaryOperator.GreaterThan, num(n))
 

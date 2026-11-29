@@ -607,9 +607,9 @@ final class RecognizePatternTerm[L <: Int](private[sqala] val pattern: IrRowPatt
                 e.copy(quantifier = Some(quantifier))
             case p: IrRowPatternTerm.Permute =>
                 p.copy(quantifier = Some(quantifier))
-            case t: IrRowPatternTerm.Then =>
+            case t: IrRowPatternTerm.Concatenation =>
                 t.copy(quantifier = Some(quantifier))
-            case o: IrRowPatternTerm.Or =>
+            case o: IrRowPatternTerm.Union =>
                 o.copy(quantifier = Some(quantifier))
 
     /**
@@ -722,7 +722,7 @@ final class RecognizePatternTerm[L <: Int](private[sqala] val pattern: IrRowPatt
      */
     def ~(that: RecognizePatternTerm[L]): RecognizePatternTerm[L] =
         RecognizePatternTerm(
-            IrRowPatternTerm.Then(
+            IrRowPatternTerm.Concatenation(
                 this.pattern,
                 that.pattern,
                 None
@@ -738,7 +738,7 @@ final class RecognizePatternTerm[L <: Int](private[sqala] val pattern: IrRowPatt
      */
     def |(that: RecognizePatternTerm[L]): RecognizePatternTerm[L] =
         RecognizePatternTerm(
-            IrRowPatternTerm.Or(
+            IrRowPatternTerm.Union(
                 this.pattern,
                 that.pattern,
                 None

@@ -3,6 +3,7 @@ package sqala.ast.expr
 import sqala.ast.order.SqlOrderingItem
 import sqala.ast.quantifier.SqlQuantifier
 import sqala.ast.statement.SqlQuery
+import sqala.ast.table.SqlGraphElementPredicatePart
 import sqala.ast.token.SqlUnsafeCustomToken
 import sqala.ast.window.SqlWindow
 import sqala.util.NonEmptyList
@@ -209,6 +210,14 @@ enum SqlExpr(val precedence: Int = 100):
         quantifier: SqlSubqueryQuantifier,
         query: SqlQuery
     ) extends SqlExpr(operator.precedence)
+
+    /**
+     * A graph element predicate.
+     *
+     * Renders as the predicate part, e.g. `expr IS [NOT] DIRECTED` or
+     * `ALL_DIFFERENT(element [, ...])`.
+     */
+    case GraphElementPredicate(part: SqlGraphElementPredicatePart) extends SqlExpr(30)
 
     /**
      * A `GROUPING` expression: returns 1 if a column is being aggregated

@@ -35,7 +35,8 @@ class S4_EscapeHatch extends munit.FunSuite:
      * A new raw append of an arbitrary string variable fails this guard.
      */
     private val allowedSinks: Set[String] = Set(
-        "n", "l", "p", "s", "c", "ident", "leftQuote", "rightQuote", "separator", "spaceString"
+        "n", "l", "p", "s", "c", "ident", "leftQuote", "rightQuote", "separator", "spaceString",
+        "prefix", "suffix", "keyword"
     )
 
     private def rawAppends(text: String): List[(Int, String)] =

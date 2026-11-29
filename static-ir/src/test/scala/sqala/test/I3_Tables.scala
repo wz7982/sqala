@@ -108,16 +108,16 @@ class I3_Tables extends munit.FunSuite:
                 "g",
                 None,
                 NonEmptyList(
-                    IrGraphPattern(Some("p1"), IrGraphPatternTerm.And(
+                    IrGraphPattern(Some("p1"), IrGraphPatternTerm.Concatenation(
                         IrGraphPatternTerm.Vertex(IrTable.PatternVariable("a"), Some(SqlGraphLabel.Label("person")), None),
                         IrGraphPatternTerm.Edge(SqlGraphSymbol.LeftArrow, IrTable.PatternVariable("e"), None, None, SqlGraphSymbol.RightArrow)
                     )),
                     List(
                         IrGraphPattern(None, IrGraphPatternTerm.Quantified(
-                            IrGraphPatternTerm.Edge(SqlGraphSymbol.Dash, IrTable.PatternVariable("f"), Some(SqlGraphLabel.Not(SqlGraphLabel.Percent)), Some(IrExpr.Binary(col(IrTable.PatternVariable("f"), "k"), SqlBinaryOperator.Equal, n(1))), SqlGraphSymbol.Tilde),
+                            IrGraphPatternTerm.Edge(SqlGraphSymbol.Dash, IrTable.PatternVariable("f"), Some(SqlGraphLabel.Negation(SqlGraphLabel.Percent)), Some(IrExpr.Binary(col(IrTable.PatternVariable("f"), "k"), SqlBinaryOperator.Equal, n(1))), SqlGraphSymbol.Tilde),
                             IrGraphQuantifier.Between(Some(n(1)), Some(n(2)))
                         )),
-                        IrGraphPattern(None, IrGraphPatternTerm.Or(
+                        IrGraphPattern(None, IrGraphPatternTerm.Union(
                             IrGraphPatternTerm.Alternation(
                                 IrGraphPatternTerm.Vertex(IrTable.PatternVariable("x"), None, None),
                                 IrGraphPatternTerm.Vertex(IrTable.PatternVariable("y"), None, None)
@@ -170,9 +170,9 @@ class I3_Tables extends munit.FunSuite:
                     IrRowPattern(
                         Some(SqlRowPatternSkipMode.ToFirst("A")),
                         Some(SqlRowPatternStrategy.Seek),
-                        IrRowPatternTerm.Then(
+                        IrRowPatternTerm.Concatenation(
                             IrRowPatternTerm.Exclusion(IrRowPatternTerm.Circumflex(None), None),
-                            IrRowPatternTerm.Or(
+                            IrRowPatternTerm.Union(
                                 IrRowPatternTerm.Pattern("A", Some(IrRowPatternQuantifier.Asterisk(true))),
                                 IrRowPatternTerm.Pattern("B", Some(IrRowPatternQuantifier.Between(Some(n(1)), None, false))),
                                 None

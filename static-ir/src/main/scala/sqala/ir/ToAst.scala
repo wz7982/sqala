@@ -163,7 +163,7 @@ class ToAst:
     private def graphTableToAst(table: IrTable.Graph): SqlTable.Graph =
         def graphPatternToAst(pattern: IrGraphPattern): SqlGraphPattern =
             val termAst = graphPatternTermToAst(pattern.term)
-            SqlGraphPattern(pattern.name, termAst)
+            SqlGraphPattern(pattern.name, None, termAst)
 
         def graphPatternTermToAst(term: IrGraphPatternTerm): SqlGraphPatternTerm =
             term match
@@ -175,10 +175,10 @@ class ToAst:
                 case IrGraphPatternTerm.Edge(leftSymbol, table, label, where, rightSymbol) =>
                     val alias = fetchAlias(table)
                     SqlGraphPatternTerm.Edge(leftSymbol, Some(alias), label, where.map(exprToAst), rightSymbol)
-                case IrGraphPatternTerm.And(left, right) =>
-                    SqlGraphPatternTerm.And(graphPatternTermToAst(left), graphPatternTermToAst(right))
-                case IrGraphPatternTerm.Or(left, right) =>
-                    SqlGraphPatternTerm.Or(graphPatternTermToAst(left), graphPatternTermToAst(right))
+                case IrGraphPatternTerm.Concatenation(left, right) =>
+                    SqlGraphPatternTerm.Concatenation(graphPatternTermToAst(left), graphPatternTermToAst(right))
+                case IrGraphPatternTerm.Union(left, right) =>
+                    SqlGraphPatternTerm.Union(graphPatternTermToAst(left), graphPatternTermToAst(right))
                 case IrGraphPatternTerm.Alternation(left, right) =>
                     SqlGraphPatternTerm.Alternation(graphPatternTermToAst(left), graphPatternTermToAst(right))
 
@@ -200,9 +200,10 @@ class ToAst:
             table.name,
             table.matchMode,
             table.patterns.map(graphPatternToAst),
+            None,
             table.where.map(exprToAst),
             table.rowsMode,
-            table.columns.map(selectItemToAst),
+            table.columns.map(selectItemToAst).toList,
             table.exportMode,
             tableAliasToAst(fetchAlias(table), table.columnAliases),
             None
@@ -277,10 +278,10 @@ class ToAst:
                             SqlRowPatternTerm.Exclusion(termToAst(inner), quantifierAst)
                         case IrRowPatternTerm.Permute(terms, _) =>
                             SqlRowPatternTerm.Permute(terms.map(termToAst), quantifierAst)
-                        case IrRowPatternTerm.Then(left, right, _) =>
-                            SqlRowPatternTerm.Then(termToAst(left), termToAst(right), quantifierAst)
-                        case IrRowPatternTerm.Or(left, right, _) =>
-                            SqlRowPatternTerm.Or(termToAst(left), termToAst(right), quantifierAst)
+                        case IrRowPatternTerm.Concatenation(left, right, _) =>
+                            SqlRowPatternTerm.Concatenation(termToAst(left), termToAst(right), quantifierAst)
+                        case IrRowPatternTerm.Union(left, right, _) =>
+                            SqlRowPatternTerm.Union(termToAst(left), termToAst(right), quantifierAst)
 
                 def attachMatchRecognize(
                     table: IrTable.SqlMatchRecognizable,
@@ -514,7 +515,7 @@ class ToAst:
         SqlCaseBranch(exprToAst(branch.when), exprToAst(branch.`then`))
 
     private def orderingItemToAst(item: IrOrderingItem): SqlOrderingItem =
-        SqlOrderingItem(
+        SqlOrderingItem.Expr(
             exprToAst(item.expr),
             Some(item.ordering),
             item.nullsOrdering
