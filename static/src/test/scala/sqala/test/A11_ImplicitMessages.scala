@@ -41,6 +41,7 @@ class A11_ImplicitMessages extends munit.FunSuite:
         check(compileErrors("summon[AsTable[Thread, 0]]"), "This value cannot be converted to a table.")
         check(compileErrors("summon[AsTableParam[Thread, 0]]"), "This value cannot be converted to a table parameter.")
         check(compileErrors("summon[AsLateralTable[Thread, 0]]"), "This value cannot be converted to a lateral table.")
+        check(compileErrors("summon[AsRecursiveTable[(Thread, Thread)]]"), "Recursive queries must start from a single table or subquery.")
 
     test("insert and multidimensional grouping conversions report their messages"):
         check(compileErrors("summon[sqala.static.dsl.statement.dml.AsInsertColumns[Thread]]"), "This value cannot be converted to an insert column list.")

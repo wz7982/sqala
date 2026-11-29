@@ -33,32 +33,38 @@ class J10_Repository_Parse extends munit.FunSuite:
     private def sql(q: sqala.static.dsl.statement.query.Query[?, ?, ?, ?]): String =
         q.sql(PostgresqlDialect)
 
+    private def lines(xs: String*): String = xs.mkString("\n")
+
     test("equality conditions and an order tail print as a filtered select"):
         assertEquals(
             sql(Repository.derived[JRepoUser, "fetchByAgeAndNameOrderByAgeDesc"].query((30, "Alice"))),
-            """SELECT
-              |    "t1"."id" AS "c1",
-              |    "t1"."name" AS "c2",
-              |    "t1"."age" AS "c3"
-              |FROM
-              |    "j_repo_user" AS "t1"
-              |WHERE
-              |    "t1"."age" = 30 AND "t1"."name" = 'Alice'
-              |ORDER BY
-              |    "t1"."age" DESC""".stripMargin
+            lines(
+                "SELECT",
+                """    "t1"."id" AS "c1",""",
+                """    "t1"."name" AS "c2",""",
+                """    "t1"."age" AS "c3"""",
+                "FROM",
+                """    "j_repo_user" AS "t1"""",
+                "WHERE",
+                """    "t1"."age" = 30 AND "t1"."name" = 'Alice'""",
+                "ORDER BY",
+                """    "t1"."age" DESC"""
+            )
         )
 
     test("And binds tighter than Or"):
         assertEquals(
             sql(Repository.derived[JRepoUser, "findByAgeGreaterThanAndNameLikeOrAgeLessThan"].query((30, "%a%", 10))),
-            """SELECT
-              |    "t1"."id" AS "c1",
-              |    "t1"."name" AS "c2",
-              |    "t1"."age" AS "c3"
-              |FROM
-              |    "j_repo_user" AS "t1"
-              |WHERE
-              |    "t1"."age" > 30 AND "t1"."name" LIKE '%a%' OR "t1"."age" < 10""".stripMargin
+            lines(
+                "SELECT",
+                """    "t1"."id" AS "c1",""",
+                """    "t1"."name" AS "c2",""",
+                """    "t1"."age" AS "c3"""",
+                "FROM",
+                """    "j_repo_user" AS "t1"""",
+                "WHERE",
+                """    "t1"."age" > 30 AND "t1"."name" LIKE '%a%' OR "t1"."age" < 10"""
+            )
         )
 
     test("Or chains stay left associative"):
@@ -72,14 +78,16 @@ class J10_Repository_Parse extends munit.FunSuite:
     test("Option parameters skip their condition when None"):
         assertEquals(
             sql(Repository.derived[JRepoNode, "fetchByParentIdAndNameLike"].query((None, "%a%"))),
-            """SELECT
-              |    "t1"."id" AS "c1",
-              |    "t1"."parent_id" AS "c2",
-              |    "t1"."name" AS "c3"
-              |FROM
-              |    "j_repo_node" AS "t1"
-              |WHERE
-              |    "t1"."name" LIKE '%a%'""".stripMargin
+            lines(
+                "SELECT",
+                """    "t1"."id" AS "c1",""",
+                """    "t1"."parent_id" AS "c2",""",
+                """    "t1"."name" AS "c3"""",
+                "FROM",
+                """    "j_repo_node" AS "t1"""",
+                "WHERE",
+                """    "t1"."name" LIKE '%a%'"""
+            )
         )
         assertEquals(
             sql(Repository.derived[JRepoNode, "fetchByParentIdIn"].query(None)).contains("WHERE"),
@@ -93,16 +101,18 @@ class J10_Repository_Parse extends munit.FunSuite:
     test("null tests take no arguments"):
         assertEquals(
             sql(Repository.derived[JRepoNode, "fetchByParentIdIsNullOrderByName"].query(())),
-            """SELECT
-              |    "t1"."id" AS "c1",
-              |    "t1"."parent_id" AS "c2",
-              |    "t1"."name" AS "c3"
-              |FROM
-              |    "j_repo_node" AS "t1"
-              |WHERE
-              |    "t1"."parent_id" IS NULL
-              |ORDER BY
-              |    "t1"."name" ASC""".stripMargin
+            lines(
+                "SELECT",
+                """    "t1"."id" AS "c1",""",
+                """    "t1"."parent_id" AS "c2",""",
+                """    "t1"."name" AS "c3"""",
+                "FROM",
+                """    "j_repo_node" AS "t1"""",
+                "WHERE",
+                """    "t1"."parent_id" IS NULL""",
+                "ORDER BY",
+                """    "t1"."name" ASC"""
+            )
         )
         assert(sql(Repository.derived[JRepoNode, "fetchByParentIdIsNotNull"].query(())).endsWith("IS NOT NULL"))
 
@@ -126,8 +136,10 @@ class J10_Repository_Parse extends munit.FunSuite:
     test("longest column match wins in OrderBy"):
         assertEquals(
             sql(Repository.derived[JRepoOverlap, "fetchByAgeOrderByAgeDesc"].query(1)).endsWith(
-                """ORDER BY
-                  |    "t1"."age_desc" ASC""".stripMargin
+                lines(
+                    "ORDER BY",
+                    """    "t1"."age_desc" ASC"""
+                )
             ),
             true
         )
