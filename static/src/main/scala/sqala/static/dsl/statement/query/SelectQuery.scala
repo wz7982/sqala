@@ -7,7 +7,7 @@ import sqala.ast.table.SqlJoinType
 import sqala.ir.*
 import sqala.metadata.SqlBoolean
 import sqala.static.dsl.*
-import sqala.static.dsl.table.AsTableParam
+import sqala.static.dsl.table.{AsRecursiveTable, AsTableParam}
 
 /**
  * A `SELECT` query.
@@ -371,6 +371,7 @@ object TableQuery:
          * }}}
          */
         def connectBy[F](f: QueryContext[L] ?=> (T, p.R) => F)(using
+            r: AsRecursiveTable[T],
             a: AsExpr[F, L],
             b: ValidateArgType[SqlBoolean, a.R, "boolean"],
             kt: KindToTuple[a.K],
