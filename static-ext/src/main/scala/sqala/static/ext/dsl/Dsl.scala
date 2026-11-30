@@ -178,8 +178,8 @@ final class JsonPathColumnPart[T]:
         jc: JsonContext,
         as: ValidateArgType[AsSqlExpr, T, "scalar"],
         a: AsSqlExpr[T],
-        ce: CanInJsonQueryEmpty[E],
-        cr: CanInJsonQueryError[ER]
+        ce: CanInJsonColumnEmpty[T, E],
+        cr: CanInJsonColumnError[T, ER]
     ): JsonPathColumn[T] =
         JsonPathColumn(path, a.sqlType, format, wrapper, quotes, ce.convert(onEmpty), cr.convert(onError))
 

@@ -218,6 +218,86 @@ object CanInJsonValueEmpty:
         error("The jsonValue onEmpty clause accepts errorOnEmpty, nullOnEmpty, or defaultOnEmpty.")
 
 /**
+ * Converts a unified `ON ERROR` behavior to the `JSON_QUERY` IR
+ * behavior for a `pathColumn`, rejecting variants that a path column
+ * does not accept. `T` is the column type; a `defaultOnError` value
+ * must have exactly that type.
+ */
+trait CanInJsonColumnError[T, E]:
+    def convert(x: E): Option[IrJsonQueryErrorBehavior]
+
+object CanInJsonColumnError:
+    given unset[T]: CanInJsonColumnError[T, JsonOnError.Unset.type] with
+        def convert(x: JsonOnError.Unset.type): Option[IrJsonQueryErrorBehavior] =
+            None
+
+    given errorCase[T]: CanInJsonColumnError[T, JsonOnError.Error.type] with
+        def convert(x: JsonOnError.Error.type): Option[IrJsonQueryErrorBehavior] =
+            Some(IrJsonQueryErrorBehavior.Error)
+
+    given nullCase[T]: CanInJsonColumnError[T, JsonOnError.Null.type] with
+        def convert(x: JsonOnError.Null.type): Option[IrJsonQueryErrorBehavior] =
+            Some(IrJsonQueryErrorBehavior.Null)
+
+    given emptyObject[T]: CanInJsonColumnError[T, JsonOnError.EmptyObject.type] with
+        def convert(x: JsonOnError.EmptyObject.type): Option[IrJsonQueryErrorBehavior] =
+            Some(IrJsonQueryErrorBehavior.EmptyObject)
+
+    given emptyArray[T]: CanInJsonColumnError[T, JsonOnError.EmptyArray.type] with
+        def convert(x: JsonOnError.EmptyArray.type): Option[IrJsonQueryErrorBehavior] =
+            Some(IrJsonQueryErrorBehavior.EmptyArray)
+
+    given default[T, V](using eq: V =:= T): CanInJsonColumnError[T, JsonOnError.Default[V]] with
+        def convert(x: JsonOnError.Default[V]): Option[IrJsonQueryErrorBehavior] =
+            Some(IrJsonQueryErrorBehavior.Default(x.expr))
+
+    inline given defaultMismatch[T, V](using NotGiven[V =:= T]): CanInJsonColumnError[T, JsonOnError.Default[V]] =
+        error("The defaultOnError value must have the same type as the pathColumn result.")
+
+    inline given fallback[T, E](using NotGiven[CanInJsonColumnError[T, E]]): CanInJsonColumnError[T, E] =
+        error("The pathColumn onError clause accepts errorOnError, nullOnError, emptyObjectOnError, emptyArrayOnError, or defaultOnError.")
+
+/**
+ * Converts a unified `ON EMPTY` behavior to the `JSON_QUERY` IR
+ * behavior for a `pathColumn`, rejecting variants that a path column
+ * does not accept. `T` is the column type; a `defaultOnEmpty` value
+ * must have exactly that type.
+ */
+trait CanInJsonColumnEmpty[T, E]:
+    def convert(x: E): Option[IrJsonQueryEmptyBehavior]
+
+object CanInJsonColumnEmpty:
+    given unset[T]: CanInJsonColumnEmpty[T, JsonOnEmpty.Unset.type] with
+        def convert(x: JsonOnEmpty.Unset.type): Option[IrJsonQueryEmptyBehavior] =
+            None
+
+    given errorCase[T]: CanInJsonColumnEmpty[T, JsonOnEmpty.Error.type] with
+        def convert(x: JsonOnEmpty.Error.type): Option[IrJsonQueryEmptyBehavior] =
+            Some(IrJsonQueryEmptyBehavior.Error)
+
+    given nullCase[T]: CanInJsonColumnEmpty[T, JsonOnEmpty.Null.type] with
+        def convert(x: JsonOnEmpty.Null.type): Option[IrJsonQueryEmptyBehavior] =
+            Some(IrJsonQueryEmptyBehavior.Null)
+
+    given emptyObject[T]: CanInJsonColumnEmpty[T, JsonOnEmpty.EmptyObject.type] with
+        def convert(x: JsonOnEmpty.EmptyObject.type): Option[IrJsonQueryEmptyBehavior] =
+            Some(IrJsonQueryEmptyBehavior.EmptyObject)
+
+    given emptyArray[T]: CanInJsonColumnEmpty[T, JsonOnEmpty.EmptyArray.type] with
+        def convert(x: JsonOnEmpty.EmptyArray.type): Option[IrJsonQueryEmptyBehavior] =
+            Some(IrJsonQueryEmptyBehavior.EmptyArray)
+
+    given default[T, V](using eq: V =:= T): CanInJsonColumnEmpty[T, JsonOnEmpty.Default[V]] with
+        def convert(x: JsonOnEmpty.Default[V]): Option[IrJsonQueryEmptyBehavior] =
+            Some(IrJsonQueryEmptyBehavior.Default(x.expr))
+
+    inline given defaultMismatch[T, V](using NotGiven[V =:= T]): CanInJsonColumnEmpty[T, JsonOnEmpty.Default[V]] =
+        error("The defaultOnEmpty value must have the same type as the pathColumn result.")
+
+    inline given fallback[T, E](using NotGiven[CanInJsonColumnEmpty[T, E]]): CanInJsonColumnEmpty[T, E] =
+        error("The pathColumn onEmpty clause accepts errorOnEmpty, nullOnEmpty, emptyObjectOnEmpty, emptyArrayOnEmpty, or defaultOnEmpty.")
+
+/**
  * Converts a unified `ON ERROR` behavior to the `JSON_EXISTS` AST
  * behavior, rejecting variants that `JSON_EXISTS` does not accept.
  */
