@@ -16,7 +16,7 @@ class A5_ArithmeticMatrix extends munit.FunSuite:
                 """    "t1"."id" + 1 AS "c1",""",
                 """    "t1"."id" - 1 AS "c2",""",
                 """    "t1"."id" * 1.0 AS "c3",""",
-                """    CAST("t1"."id" AS DECIMAL(38, 10)) / CAST(2 AS DECIMAL(38, 10)) AS "c4",""",
+                """    "t1"."id" / 2 AS "c4",""",
                 """    MOD("t1"."id", 2) AS "c5",""",
                 """    -("t1"."id") AS "c6"""",
                 "FROM",

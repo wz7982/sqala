@@ -398,12 +398,6 @@ class ToAst:
                         SqlExpr.Unary(SqlUnaryOperator.Not, exprToAst(expr))
             case IrExpr.Unary(operator, expr) =>
                 SqlExpr.Unary(operator, exprToAst(expr))
-            case IrExpr.Binary(left, SqlBinaryOperator.Div, right) =>
-                SqlExpr.Binary(
-                    SqlExpr.Cast(exprToAst(left), SqlType.Decimal(Some(38, 10))),
-                    SqlBinaryOperator.Div,
-                    SqlExpr.Cast(exprToAst(right), SqlType.Decimal(Some(38, 10)))
-                )
             case IrExpr.Binary(left, operator, right) =>
                 SqlExpr.Binary(exprToAst(left), operator, exprToAst(right))
             case IrExpr.In(expr, in, withNot) =>
