@@ -262,7 +262,7 @@ class E1_EscapeHatch extends munit.FunSuite:
             )
         )
 
-    test("groupingSets accepts a single grouping expression"):
+    test("groupingSets appends a declared key that a single grouping expression leaves unused"):
         assertEquals(
             sql(from(User).groupBySets(u => (id = u.id, age = u.age))(g => groupingSets(g.id)).map((_, _) => count())),
             lines(
@@ -271,7 +271,26 @@ class E1_EscapeHatch extends munit.FunSuite:
                 "FROM",
                 """    "user" AS "t1"""",
                 "GROUP BY",
-                """    GROUPING SETS("t1"."id")"""
+                """    GROUPING SETS("t1"."id"),""",
+                """    "t1"."age""""
+            )
+        )
+
+    test("groupBySets appends the ungrouped key so projecting it stays valid"):
+        assertEquals(
+            compileErrors("from(User).groupBySets(u => (id = u.id, age = u.age))(g => groupingSets((), g.age)).map((g, _) => g.id)"),
+            ""
+        )
+        assertEquals(
+            sql(from(User).groupBySets(u => (id = u.id, age = u.age))(g => groupingSets((), g.age)).map((g, _) => g.id)),
+            lines(
+                "SELECT",
+                """    "t1"."id" AS "c1"""",
+                "FROM",
+                """    "user" AS "t1"""",
+                "GROUP BY",
+                """    GROUPING SETS((), "t1"."age"),""",
+                """    "t1"."id""""
             )
         )
 

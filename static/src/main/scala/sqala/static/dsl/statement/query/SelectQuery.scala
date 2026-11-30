@@ -8,6 +8,7 @@ import sqala.ir.*
 import sqala.metadata.SqlBoolean
 import sqala.static.dsl.*
 import sqala.static.dsl.table.{AsRecursiveTable, AsTableParam}
+import sqala.util.NonEmptyList
 
 /**
  * A `SELECT` query.
@@ -302,15 +303,29 @@ final class TableQuery[T, OKS <: Tuple, L <: Int](
         )
 
     /**
-     * Adds a multi-dimensional `GROUP BY` clause. All non-grouped columns are marked as
-     * `UngroupedColumn` and rejected from subsequent `having` or `map`
-     * unless wrapped in aggregate functions.
+     * Adds a multi-dimensional `GROUP BY` clause. The first argument declares the
+     * grouping keys; the second builds the grouping sets from those keys. Columns
+     * outside the keys stay `UngroupedColumn` and are rejected from `having` or
+     * `map` unless wrapped in an aggregate function.
+     *
+     * A declared key that no grouping set uses is appended as a top-level grouping
+     * item, so it is grouped in every set and stays safely projectable. Because that
+     * key is then crossed into every set, an intended grand-total set (`()`) becomes
+     * a per-key set whenever such an unused key is declared; declare only the keys
+     * each grouping set should vary over to keep `()` a true total.
      *
      * Supports grouping by expressions, tuples, and named tuples.
      *
      * {{{
+     * // a and b are both grouped, so the projection may reference them freely.
      * from(Entity).groupBySets(e => (a = e.a, b = e.b))(
      *     g => groupingSets((), g.a, (g.a, g.b))
+     * ).map((g, e) => (g.a, g.b, count()))
+     *
+     * // b is declared but not used by any set, so it is appended to the GROUP BY:
+     * // GROUP BY GROUPING SETS((), a), b
+     * from(Entity).groupBySets(e => (a = e.a, b = e.b))(
+     *     g => groupingSets((), g.a)
      * ).map((g, e) => (g.a, g.b, count()))
      * }}}
      */
@@ -324,16 +339,46 @@ final class TableQuery[T, OKS <: Tuple, L <: Int](
     )(g: QueryContext[L] ?=> a.R => S)(using
         s: AsMultidimensionalGrouping[S]
     ): Grouping[to.R *: WrapToTuple[tu.R], c.R, L] =
-        val group = a.asGroup(f(params))
+        val keys = f(params)
+        val group = a.asGroup(keys)
         val groupingItems = s.asIrGroupingItems(g(group))
+
+        def collectGroupingExprs(items: NonEmptyList[IrGroupingItem]): Set[IrExpr] =
+            def collectExpr(expr: IrExpr): Set[IrExpr] =
+                expr match
+                    case IrExpr.Tuple(fields) =>
+                        fields.toList.foldLeft(Set.empty[IrExpr])((acc, f) => acc ++ collectExpr(f))
+                    case _ =>
+                        Set(expr)
+
+            items.toList.foldLeft(Set.empty[IrExpr]): (acc, item) =>
+                item match
+                    case IrGroupingItem.EmptyGroup =>
+                        acc
+                    case IrGroupingItem.Expr(expr) =>
+                        acc ++ collectExpr(expr)
+                    case IrGroupingItem.Cube(exprs) =>
+                        acc ++ exprs.toList.foldLeft(Set.empty[IrExpr])((a2, e) => a2 ++ collectExpr(e))
+                    case IrGroupingItem.Rollup(exprs) =>
+                        acc ++ exprs.toList.foldLeft(Set.empty[IrExpr])((a2, e) => a2 ++ collectExpr(e))
+                    case IrGroupingItem.GroupingSets(nested) =>
+                        acc ++ collectGroupingExprs(nested)
+
+        val usedGroupingExprs = collectGroupingExprs(groupingItems)
+        val missingGroupingItems = a.asExprs(keys).toList
+            .map(_.expr)
+            .distinct
+            .filterNot(usedGroupingExprs.contains)
+            .map(IrGroupingItem.Expr.apply)
         Grouping(
             to.toOption(group) *: wrapToTuple(tu.transform(tot.toOption(params))),
             tree.copy(
                 groupBy = Some(
-                    IrGroup(None, groupingItems)
+                    IrGroup(None, groupingItems ++ missingGroupingItems)
                 )
             )
         )
+
 object TableQuery:
     extension [T, OKS <: Tuple, L <: Int](query: TableQuery[T, OKS, L])(using p: AsTableParam[T, L])
         /**
