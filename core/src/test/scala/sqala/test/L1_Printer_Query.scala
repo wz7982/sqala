@@ -73,6 +73,23 @@ class L1_Printer_Query extends munit.FunSuite:
             )
         )
 
+    test("multiple window items render a single WINDOW clause"):
+        val q = simple.copy(
+            window = List(
+                SqlWindowItem("w1", SqlWindow.Inlined(None, List(col("a")), Nil, None)),
+                SqlWindowItem("w2", SqlWindow.Inlined(None, List(col("b")), Nil, None))
+            )
+        )
+        assertEquals(
+            createSql(_.printQuery(q)),
+            lines(
+                "SELECT", """    "a"""", "FROM", """    "t"""",
+                "WINDOW",
+                """    "w1" AS (PARTITION BY "a"),""",
+                """    "w2" AS (PARTITION BY "b")"""
+            )
+        )
+
     test("order by limit and lock"):
         val q = simple.copy(
             orderBy = List(ordDesc(col("a"))),

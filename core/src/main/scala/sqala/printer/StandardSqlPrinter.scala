@@ -271,7 +271,7 @@ trait StandardSqlPrinter:
             sqlBuilder.append("HAVING\n")
             h |> printWithSpace(printExpr)
 
-        for w <- query.window do
+        if query.window.nonEmpty then
             sqlBuilder.append("\n")
             printSpace()
             sqlBuilder.append("WINDOW\n")
