@@ -94,10 +94,10 @@ class I1_Expr extends munit.FunSuite:
             lines("SELECT", """    "j" IS JSON AS "x"""")
         )
 
-    test("division lowers both operands to decimal casts"):
+    test("division lowers to the plain division operator"):
         assertEquals(
             pgExpr(IrExpr.Binary(n(4), SqlBinaryOperator.Div, n(2))),
-            lines("SELECT", """    CAST(4 AS DECIMAL(38, 10)) / CAST(2 AS DECIMAL(38, 10)) AS "x"""")
+            lines("SELECT", """    4 / 2 AS "x"""")
         )
 
     test("empty in lists fold to constant comparisons"):

@@ -409,7 +409,11 @@ extension [A, CL <: Int](self: A)(using qc: QueryContext[CL], aa: AsExpr[A, CL])
         )
 
     /**
-     * Type-safe division. Supports number / number. Maps to SQL `/`.
+     * Type-safe division. Supports number / number. Maps directly to the
+     * SQL `/` operator without casting the operands, so the result type
+     * and precision follow the database's native division semantics
+     * (integer operands may undergo integer division). Cast the operands
+     * to `BigDecimal` explicitly when an exact decimal result is needed.
      * Operates on any object that can be lifted to an expression.
      * Subqueries must return at most one row, enforced at compile time.
      *
