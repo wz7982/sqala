@@ -1,8 +1,7 @@
 package sqala.static.dsl.statement.query
 
-import sqala.ast.expr.SqlExpr
-import sqala.ast.limit.{SqlFetchMode, SqlFetchUnit}
-import sqala.ir.{IrExpr, IrFetch, IrLimit, IrQuery}
+import sqala.ast.limit.SqlFetchMode
+import sqala.ir.IrQuery
 import sqala.static.dsl.*
 
 /**
@@ -15,20 +14,12 @@ sealed class SetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
     override private[sqala] val qc: QueryContext[L]
 ) extends Query[T, OKS, L, S](params, tree):
     override def drop(n: Int): SetQuery[T, OKS, L, S] =
-        val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
-        val limit = tree.limit
-            .map(l => IrLimit(Some(expr), l.fetch))
-            .orElse(Some(IrLimit(Some(expr), None)))
-        SetQuery(params, tree.copy(limit = limit))
+        SetQuery(params, tree.copy(limit = addOffset(tree.limit, n)))
 
     override def take(n: Int)(using
         s: TakeSize[n.type, S]
     ): SetQuery[T, OKS, L, s.R] =
-        val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
-        val limit = tree.limit
-            .map(l => IrLimit(l.offset, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.Only))))
-            .orElse(Some(IrLimit(None, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.Only)))))
-        SetQuery(params, tree.copy(limit = limit))
+        SetQuery(params, tree.copy(limit = minFetch(tree.limit, n, SqlFetchMode.Only)))
 
 /**
  * A set-operation query before `sortBy`.
@@ -67,26 +58,19 @@ sealed class SortedSetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
     override private[sqala] val qc: QueryContext[L]
 ) extends SetQuery[T, OKS, L, S](params, tree):
     override def drop(n: Int): SortedSetQuery[T, OKS, L, S] =
-        val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
-        val limit = tree.limit
-            .map(l => IrLimit(Some(expr), l.fetch))
-            .orElse(Some(IrLimit(Some(expr), None)))
-        SortedSetQuery(params, tree.copy(limit = limit))
+        SortedSetQuery(params, tree.copy(limit = addOffset(tree.limit, n)))
 
     /**
      * Limits the result to at most `n` rows, including rows tied with
      * the last row's sort key. Maps to `FETCH NEXT n ROWS WITH TIES`.
+     * A following `take` keeps the smaller row count.
      *
      * {{{
      * q1.union(q2).sortBy(c => c.name).takeWithTies(5)
      * }}}
      */
     def takeWithTies(n: Int): SetQuery[T, OKS, L, ManyRows] =
-        val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
-        val limit = tree.limit
-            .map(l => IrLimit(l.offset, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.WithTies))))
-            .orElse(Some(IrLimit(None, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.WithTies)))))
-        SetQuery(params, tree.copy(limit = limit))
+        SetQuery(params, tree.copy(limit = minFetch(tree.limit, n, SqlFetchMode.WithTies)))
 
 /**
  * A sorted set-operation query after `sortBy`.

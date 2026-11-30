@@ -87,3 +87,17 @@ class Q7_LimitAbstraction extends munit.FunSuite:
         val q: Query[?, ?, ?, ?] = from(User).union(from(User))
         assertEquals(sql(q.drop(1).take(2)), sql(from(User).union(from(User)).drop(1).take(2)))
         assertEquals(compileErrors("from(User).forUpdate.take(1)"), "")
+
+    test("successive take calls keep the smaller row count"):
+        assert(sql(from(User).map(u => u.id).take(1).take(2)).endsWith("LIMIT 1"))
+        assert(sql(from(User).map(u => u.id).take(2).take(1)).endsWith("LIMIT 1"))
+
+    test("successive drop calls accumulate the offset"):
+        assert(sql(from(User).map(u => u.id).drop(1).drop(2)).endsWith("OFFSET 3"))
+
+    test("take(1) followed by take(2) stays a valid scalar subquery"):
+        assertEquals(compileErrors("from(User).filter(u => u.id == from(User).map(u => u.id).take(1).take(2))"), "")
+
+    test("take after takeWithTies keeps the smaller row count"):
+        assert(sql(from(User).map(u => u.id).sortBy(u => u.id).takeWithTies(5).take(1)).endsWith("LIMIT 1"))
+        assertEquals(compileErrors("from(User).filter(u => u.id == from(User).map(u => u.id).sortBy(u => u.id).takeWithTies(5).take(1))"), "")

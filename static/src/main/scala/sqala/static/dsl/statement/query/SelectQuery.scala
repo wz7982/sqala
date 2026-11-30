@@ -1,7 +1,7 @@
 package sqala.static.dsl.statement.query
 
 import sqala.ast.expr.{SqlBinaryOperator, SqlExpr}
-import sqala.ast.limit.{SqlFetchMode, SqlFetchUnit}
+import sqala.ast.limit.SqlFetchMode
 import sqala.ast.quantifier.SqlQuantifier
 import sqala.ast.table.SqlJoinType
 import sqala.ir.*
@@ -19,22 +19,12 @@ sealed class SelectQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
     override private[sqala] val qc: QueryContext[L]
 ) extends Query[T, OKS, L, S](params, tree):
     override def drop(n: Int): SelectQuery[T, OKS, L, S] =
-        val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
-        val limit = tree.limit
-            .map(l => IrLimit(Some(expr), l.fetch))
-            .orElse(Some(IrLimit(Some(expr), None)))
-        val newTree: IrQuery.Select = tree.copy(limit = limit)
-        SelectQuery(params, newTree)
+        SelectQuery(params, tree.copy(limit = addOffset(tree.limit, n)))
 
     override def take(n: Int)(using
         s: TakeSize[n.type, S]
     ): SelectQuery[T, OKS, L, s.R] =
-        val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
-        val limit = tree.limit
-            .map(l => IrLimit(l.offset, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.Only))))
-            .orElse(Some(IrLimit(None, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.Only)))))
-        val newTree: IrQuery.Select = tree.copy(limit = limit)
-        SelectQuery(params, newTree)
+        SelectQuery(params, tree.copy(limit = minFetch(tree.limit, n, SqlFetchMode.Only)))
 
     /**
      * Locks selected rows for update. Maps to `FOR UPDATE`.
@@ -118,29 +108,20 @@ sealed class SortedSelectQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
     override private[sqala] val qc: QueryContext[L]
 ) extends SelectQuery[T, OKS, L, S](params, tree):
     override def drop(n: Int): SortedSelectQuery[T, OKS, L, S] =
-        val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
-        val limit = tree.limit
-            .map(l => IrLimit(Some(expr), l.fetch))
-            .orElse(Some(IrLimit(Some(expr), None)))
-        val newTree: IrQuery.Select = tree.copy(limit = limit)
-        SortedSelectQuery(params, newTree)
+        SortedSelectQuery(params, tree.copy(limit = addOffset(tree.limit, n)))
 
     /**
      * Limits the result to at most `n` rows, including rows tied with
      * the last row's sort key. Maps to `FETCH NEXT n ROWS WITH TIES`.
-     * Only available on sorted queries.
+     * Only available on sorted queries. A following `take` keeps the
+     * smaller row count.
      *
      * {{{
      * from(User).sortBy(u => u.name).takeWithTies(5)
      * }}}
      */
     def takeWithTies(n: Int): SelectQuery[T, OKS, L, ManyRows] =
-        val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
-        val limit = tree.limit
-            .map(l => IrLimit(l.offset, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.WithTies))))
-            .orElse(Some(IrLimit(None, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.WithTies)))))
-        val newTree: IrQuery.Select = tree.copy(limit = limit)
-        SelectQuery(params, newTree)
+        SelectQuery(params, tree.copy(limit = minFetch(tree.limit, n, SqlFetchMode.WithTies)))
 
 /**
  * A `SELECT` query. Created by `from`.

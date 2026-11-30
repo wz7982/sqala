@@ -1,6 +1,6 @@
 package sqala.static.dsl.statement.query
 
-import sqala.ast.expr.SqlExpr
+import sqala.ast.expr.{SqlBinaryOperator, SqlExpr}
 import sqala.ast.limit.{SqlFetchMode, SqlFetchUnit}
 import sqala.ast.quantifier.SqlQuantifier
 import sqala.ast.statement.*
@@ -180,6 +180,7 @@ abstract class Query[T, OKS <: Tuple, L <: Int, S <: QuerySize](
 
     /**
      * Skips the first `n` rows of the result. Maps to `OFFSET`.
+     * Successive calls accumulate the offset.
      *
      * {{{
      * from(User).drop(10).take(5)
@@ -189,6 +190,7 @@ abstract class Query[T, OKS <: Tuple, L <: Int, S <: QuerySize](
 
     /**
      * Limits the result to at most `n` rows. Maps to `LIMIT` or `FETCH NEXT`.
+     * Successive calls keep the smaller row count.
      *
      * {{{
      * from(User).drop(10).take(5)
@@ -265,3 +267,21 @@ abstract class Query[T, OKS <: Tuple, L <: Int, S <: QuerySize](
             None
         )
         SelectQuery(expr, outerQuery)
+
+    private[sqala] def addOffset(limit: Option[IrLimit], n: Int): Option[IrLimit] =
+        val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
+        val offset = limit.flatMap(_.offset) match
+            case Some(IrExpr.Native(SqlExpr.NumberLiteral(m: Int))) =>
+                IrExpr.Native(SqlExpr.NumberLiteral(m + n))
+            case Some(o) =>
+                IrExpr.Binary(o, SqlBinaryOperator.Plus, expr)
+            case None =>
+                expr
+        Some(limit.map(_.copy(offset = Some(offset))).getOrElse(IrLimit(Some(offset), None)))
+
+    private[sqala] def minFetch(limit: Option[IrLimit], n: Int, mode: SqlFetchMode): Option[IrLimit] =
+        val value = limit.flatMap(_.fetch).map(_.limit) match
+            case Some(IrExpr.Native(SqlExpr.NumberLiteral(m: Int))) => math.min(m, n)
+            case _ => n
+        val fetch = IrFetch(IrExpr.Native(SqlExpr.NumberLiteral(value)), SqlFetchUnit.RowCount, mode)
+        Some(limit.map(_.copy(fetch = Some(fetch))).getOrElse(IrLimit(None, Some(fetch))))

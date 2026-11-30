@@ -1,7 +1,7 @@
 package sqala.static.dsl.statement.query
 
 import sqala.ast.expr.{SqlBinaryOperator, SqlExpr}
-import sqala.ast.limit.{SqlFetchMode, SqlFetchUnit}
+import sqala.ast.limit.SqlFetchMode
 import sqala.ast.quantifier.SqlQuantifier
 import sqala.ast.statement.*
 import sqala.ir.*
@@ -202,11 +202,7 @@ sealed class WithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySiz
     override private[sqala] val qc: QueryContext[L]
 ) extends Query[M, OKS, L, S](params, IrQuery.With(recursive, withItems, finalSelect)):
     override def drop(n: Int): WithQuery[M, T, PKS, OKS, L, S] =
-        val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
-        val limit = finalSelect.limit
-            .map(l => IrLimit(Some(expr), l.fetch))
-            .orElse(Some(IrLimit(Some(expr), None)))
-        WithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = limit))
+        WithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = addOffset(finalSelect.limit, n)))
 
     /**
      * Limits the result to at most `n` rows. Maps to `LIMIT` or `FETCH NEXT`.
@@ -214,11 +210,7 @@ sealed class WithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySiz
     override def take(n: Int)(using
         s: TakeSize[n.type, S]
     ): WithQuery[M, T, PKS, OKS, L, s.R] =
-        val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
-        val limit = finalSelect.limit
-            .map(l => IrLimit(l.offset, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.Only))))
-            .orElse(Some(IrLimit(None, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.Only)))))
-        WithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = limit))
+        WithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = minFetch(finalSelect.limit, n, SqlFetchMode.Only)))
 
 /**
  * A recursive query before `sortBy`.
@@ -274,22 +266,15 @@ sealed class SortedWithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: Qu
     override private[sqala] val qc: QueryContext[L]
 ) extends WithQuery[M, T, PKS, OKS, L, S](params, cteRow, level, withItems, recursive, finalSelect):
     override def drop(n: Int): SortedWithQuery[M, T, PKS, OKS, L, S] =
-        val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
-        val limit = finalSelect.limit
-            .map(l => IrLimit(Some(expr), l.fetch))
-            .orElse(Some(IrLimit(Some(expr), None)))
-        SortedWithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = limit))
+        SortedWithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = addOffset(finalSelect.limit, n)))
 
     /**
      * Limits the result to at most `n` rows, including rows tied with
      * the last row's sort key. Maps to `FETCH NEXT n ROWS WITH TIES`.
+     * A following `take` keeps the smaller row count.
      */
     def takeWithTies(n: Int): WithQuery[M, T, PKS, OKS, L, ManyRows] =
-        val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
-        val limit = finalSelect.limit
-            .map(l => IrLimit(l.offset, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.WithTies))))
-            .orElse(Some(IrLimit(None, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.WithTies)))))
-        WithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = limit))
+        WithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = minFetch(finalSelect.limit, n, SqlFetchMode.WithTies)))
 
 /**
  * A sorted recursive query after `sortBy`.
