@@ -8,7 +8,8 @@ import sqala.test.ExtFixture.*
  * JSON table behavior clauses: path-column `FORMAT JSON`, wrapper,
  * quotes, `ON EMPTY` and `ON ERROR`; EXISTS column `ON ERROR`; table
  * `ON ERROR`, `PASSING` and path alias; nested path alias. Covers the
- * generated sql and the per-position variant subset rules.
+ * generated sql, the per-position variant subset rules, and the
+ * path-column default type rule.
  */
 class J6_JsonTableClauses extends munit.FunSuite:
     test("jsonTable path column format prints the expected sql"):
@@ -193,7 +194,7 @@ class J6_JsonTableClauses extends munit.FunSuite:
     test("json table clauses reject variants outside the position subset"):
         assert(
             compileErrors("""from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a", onError = trueOnError))))).map(t => t.a)""")
-                .contains("The jsonQuery onError clause accepts errorOnError, nullOnError, emptyObjectOnError, emptyArrayOnError, or defaultOnError.")
+                .contains("The pathColumn onError clause accepts errorOnError, nullOnError, emptyObjectOnError, emptyArrayOnError, or defaultOnError.")
         )
         assert(
             compileErrors("""from(jsonTable("{}", "$", columns((e = existsColumn("$.c", onError = nullOnError))))).map(t => t.e)""")
@@ -202,4 +203,17 @@ class J6_JsonTableClauses extends munit.FunSuite:
         assert(
             compileErrors("""from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a"))), onError = nullOnError)).map(t => t.a)""")
                 .contains("The jsonTable onError clause accepts errorOnError, emptyOnError, or emptyArrayOnError.")
+        )
+
+    test("jsonTable path column default clause must match the column type"):
+        assertEquals(compileErrors("""from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a", onEmpty = defaultOnEmpty(0)))))).map(t => t.a)"""), "")
+        assertEquals(compileErrors("""from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a", onError = defaultOnError(0)))))).map(t => t.a)"""), "")
+        assertEquals(compileErrors("""from(jsonTable("{}", "$", columns((a = pathColumn[String]("$.a", onEmpty = defaultOnEmpty("x")))))).map(t => t.a)"""), "")
+        assert(
+            compileErrors("""from(jsonTable("{}", "$", columns((a = pathColumn[Int]("$.a", onEmpty = defaultOnEmpty("x")))))).map(t => t.a)""")
+                .contains("The defaultOnEmpty value must have the same type as the pathColumn result.")
+        )
+        assert(
+            compileErrors("""from(jsonTable("{}", "$", columns((a = pathColumn[String]("$.a", onError = defaultOnError(0)))))).map(t => t.a)""")
+                .contains("The defaultOnError value must have the same type as the pathColumn result.")
         )
