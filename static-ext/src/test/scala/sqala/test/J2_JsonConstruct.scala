@@ -192,10 +192,10 @@ class J2_JsonConstruct extends munit.FunSuite:
 
     test("json aggregates print the expected sql"):
         assertEquals(
-            sql(from(Doc).groupBy(d => d.id).map((_, d) => (a = jsonArrayAgg(d.body), b = jsonObjectAgg((d.body, d.id))))),
+            sql(from(Doc).groupBy(d => d.id).map((_, d) => (a = jsonArrayAgg(d.body, d.id.asc), b = jsonObjectAgg((d.body, d.id))))),
             lines(
                 "SELECT",
-                """    JSON_ARRAYAGG("t1"."body") AS "c1",""",
+                """    JSON_ARRAYAGG("t1"."body" ORDER BY "t1"."id" ASC) AS "c1",""",
                 """    JSON_OBJECTAGG("t1"."body" VALUE "t1"."id") AS "c2"""",
                 "FROM",
                 """    "doc" AS "t1"""",
@@ -208,23 +208,23 @@ class J2_JsonConstruct extends munit.FunSuite:
         assertEquals(compileErrors("from(Doc).map(d => expect[Option[sqala.metadata.Json]](jsonObject((d.id, d.body))))"), "")
         assertEquals(compileErrors("from(Doc).map(d => expect[Option[sqala.metadata.Json]](jsonArray(d.id)))"), "")
         assertEquals(compileErrors("from(Doc).map(d => expect[Option[sqala.metadata.Json]](jsonArray((d.id, d.body))))"), "")
-        assertEquals(compileErrors("from(Doc).groupBy(d => d.id).map((g, d) => expect[Option[sqala.metadata.Json]](jsonArrayAgg(d.body)))"), "")
+        assertEquals(compileErrors("from(Doc).groupBy(d => d.id).map((g, d) => expect[Option[sqala.metadata.Json]](jsonArrayAgg(d.body, d.id.asc)))"), "")
         assertEquals(compileErrors("from(Doc).groupBy(d => d.id).map((g, d) => expect[Option[sqala.metadata.Json]](jsonObjectAgg((d.body, d.id))))"), "")
 
     test("json aggregates accept ungrouped columns and a window clause"):
-        assertEquals(compileErrors("from(Doc).groupBy(d => d.id).map((g, d) => jsonArrayAgg(d.body))"), "")
+        assertEquals(compileErrors("from(Doc).groupBy(d => d.id).map((g, d) => jsonArrayAgg(d.body, d.id.asc))"), "")
         assertEquals(compileErrors("from(Doc).groupBy(d => d.id).map((g, d) => jsonObjectAgg((d.body, d.id)))"), "")
-        assertEquals(compileErrors("from(Doc).map(d => jsonArrayAgg(d.body).over())"), "")
+        assertEquals(compileErrors("from(Doc).map(d => jsonArrayAgg(d.body, d.id.asc).over())"), "")
         assertEquals(compileErrors("from(Doc).map(d => jsonObjectAgg((d.body, d.id)).over())"), "")
-        assertEquals(compileErrors("from(Doc).groupBy(d => d.id).having((g, d) => jsonArrayAgg(d.body) === jsonArrayAgg(d.body)).map((g, d) => count())"), "")
+        assertEquals(compileErrors("from(Doc).groupBy(d => d.id).having((g, d) => jsonArrayAgg(d.body, d.id.asc) === jsonArrayAgg(d.body, d.id.asc)).map((g, d) => count())"), "")
 
     test("json aggregates reject nested aggregates and window operands"):
         assertEquals(
-            messages(compileErrors("from(Doc).map(d => jsonArrayAgg(count()))")),
+            messages(compileErrors("from(Doc).map(d => jsonArrayAgg(count(), d.id.asc))")),
             List("Aggregate function calls cannot be nested.")
         )
         assertEquals(
-            messages(compileErrors("from(Doc).map(d => jsonArrayAgg(rank().over()))")),
+            messages(compileErrors("from(Doc).map(d => jsonArrayAgg(rank().over(), d.id.asc))")),
             List("Aggregate function calls cannot contain window function calls.")
         )
 

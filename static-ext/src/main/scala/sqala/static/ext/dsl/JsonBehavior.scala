@@ -17,7 +17,7 @@ object JsonOnEmpty:
     case object Null extends JsonOnEmpty
     case object EmptyObject extends JsonOnEmpty
     case object EmptyArray extends JsonOnEmpty
-    final case class Default(private[sqala] val expr: IrExpr) extends JsonOnEmpty
+    final case class Default[V](private[sqala] val expr: IrExpr) extends JsonOnEmpty
 
 /**
  * The `ON ERROR` behavior shared by `jsonValue`, `jsonQuery`,
@@ -37,7 +37,7 @@ object JsonOnError:
     case object True extends JsonOnError
     case object False extends JsonOnError
     case object Unknown extends JsonOnError
-    final case class Default(private[sqala] val expr: IrExpr) extends JsonOnError
+    final case class Default[V](private[sqala] val expr: IrExpr) extends JsonOnError
 
 /**
  * Omit the `ON EMPTY` clause.
@@ -72,10 +72,11 @@ def emptyArrayOnEmpty: JsonOnEmpty.EmptyArray.type =
 /**
  * `DEFAULT expr ON EMPTY`. The value is rendered as an inline literal,
  * since the SQL `DEFAULT` clause accepts only constants, not column
- * references or bound parameters.
+ * references or bound parameters. The type parameter records the value's
+ * Scala type so `jsonValue` can require it to match its result type.
  */
-def defaultOnEmpty[T](x: T)(using a: CanInJsonDefault[T]): JsonOnEmpty.Default =
-    JsonOnEmpty.Default(a.convert(x))
+def defaultOnEmpty[T](x: T)(using a: CanInJsonDefault[T]): JsonOnEmpty.Default[T] =
+    JsonOnEmpty.Default[T](a.convert(x))
 
 /**
  * Omit the `ON ERROR` clause.
@@ -134,10 +135,11 @@ def unknownOnError: JsonOnError.Unknown.type =
 /**
  * `DEFAULT expr ON ERROR`. The value is rendered as an inline literal,
  * since the SQL `DEFAULT` clause accepts only constants, not column
- * references or bound parameters.
+ * references or bound parameters. The type parameter records the value's
+ * Scala type so `jsonValue` can require it to match its result type.
  */
-def defaultOnError[T](x: T)(using a: CanInJsonDefault[T]): JsonOnError.Default =
-    JsonOnError.Default(a.convert(x))
+def defaultOnError[T](x: T)(using a: CanInJsonDefault[T]): JsonOnError.Default[T] =
+    JsonOnError.Default[T](a.convert(x))
 
 /**
  * `NULL ON NULL` for JSON construction functions.
