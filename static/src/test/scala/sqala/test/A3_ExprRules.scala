@@ -43,22 +43,28 @@ class A3_ExprRules extends munit.FunSuite:
     test("a rows frame accepts equal bound kinds"):
         assertEquals(
             sql(from(User).map(u => (
-                a = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedPreceding, unboundedPreceding)),
-                b = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(2.preceding, 1.preceding)),
-                c = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, currentRow)),
-                d = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(1.following, 2.following)),
-                e = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedFollowing, unboundedFollowing))
+                a = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(2.preceding, 1.preceding)),
+                b = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, currentRow)),
+                c = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(1.following, 2.following))
             ))),
             lines(
                 "SELECT",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED PRECEDING) AS "c1",""",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC ROWS BETWEEN 2 PRECEDING AND 1 PRECEDING) AS "c2",""",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS "c3",""",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC ROWS BETWEEN 1 FOLLOWING AND 2 FOLLOWING) AS "c4",""",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC ROWS BETWEEN UNBOUNDED FOLLOWING AND UNBOUNDED FOLLOWING) AS "c5"""",
+                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC ROWS BETWEEN 2 PRECEDING AND 1 PRECEDING) AS "c1",""",
+                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS "c2",""",
+                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC ROWS BETWEEN 1 FOLLOWING AND 2 FOLLOWING) AS "c3"""",
                 "FROM",
                 """    "user" AS "t1""""
             )
+        )
+
+    test("a rows frame rejects illegal unbounded endpoints"):
+        assertEquals(
+            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedPreceding, unboundedPreceding)))")),
+            List("A window frame cannot end at unbounded preceding.")
+        )
+        assertEquals(
+            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedFollowing, unboundedFollowing)))")),
+            List("A window frame cannot start from unbounded following.")
         )
 
     test("a rows frame rejects every reversed bound pair"):
@@ -137,22 +143,28 @@ class A3_ExprRules extends munit.FunSuite:
     test("a range frame accepts equal bound kinds"):
         assertEquals(
             sql(from(User).map(u => (
-                a = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedPreceding, unboundedPreceding)),
-                b = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(2.preceding, 1.preceding)),
-                c = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(currentRow, currentRow)),
-                d = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(1.following, 2.following)),
-                e = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedFollowing, unboundedFollowing))
+                a = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(2.preceding, 1.preceding)),
+                b = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(currentRow, currentRow)),
+                c = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(1.following, 2.following))
             ))),
             lines(
                 "SELECT",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED PRECEDING) AS "c1",""",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC RANGE BETWEEN 2 PRECEDING AND 1 PRECEDING) AS "c2",""",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC RANGE BETWEEN CURRENT ROW AND CURRENT ROW) AS "c3",""",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC RANGE BETWEEN 1 FOLLOWING AND 2 FOLLOWING) AS "c4",""",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC RANGE BETWEEN UNBOUNDED FOLLOWING AND UNBOUNDED FOLLOWING) AS "c5"""",
+                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC RANGE BETWEEN 2 PRECEDING AND 1 PRECEDING) AS "c1",""",
+                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC RANGE BETWEEN CURRENT ROW AND CURRENT ROW) AS "c2",""",
+                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC RANGE BETWEEN 1 FOLLOWING AND 2 FOLLOWING) AS "c3"""",
                 "FROM",
                 """    "user" AS "t1""""
             )
+        )
+
+    test("a range frame rejects illegal unbounded endpoints"):
+        assertEquals(
+            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedPreceding, unboundedPreceding)))")),
+            List("A window frame cannot end at unbounded preceding.")
+        )
+        assertEquals(
+            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedFollowing, unboundedFollowing)))")),
+            List("A window frame cannot start from unbounded following.")
         )
 
     test("a range frame rejects every reversed bound pair"):
@@ -231,22 +243,28 @@ class A3_ExprRules extends munit.FunSuite:
     test("a groups frame accepts equal bound kinds"):
         assertEquals(
             sql(from(User).map(u => (
-                a = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedPreceding, unboundedPreceding)),
-                b = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(2.preceding, 1.preceding)),
-                c = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(currentRow, currentRow)),
-                d = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(1.following, 2.following)),
-                e = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedFollowing, unboundedFollowing))
+                a = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(2.preceding, 1.preceding)),
+                b = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(currentRow, currentRow)),
+                c = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(1.following, 2.following))
             ))),
             lines(
                 "SELECT",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC GROUPS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED PRECEDING) AS "c1",""",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC GROUPS BETWEEN 2 PRECEDING AND 1 PRECEDING) AS "c2",""",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC GROUPS BETWEEN CURRENT ROW AND CURRENT ROW) AS "c3",""",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC GROUPS BETWEEN 1 FOLLOWING AND 2 FOLLOWING) AS "c4",""",
-                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC GROUPS BETWEEN UNBOUNDED FOLLOWING AND UNBOUNDED FOLLOWING) AS "c5"""",
+                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC GROUPS BETWEEN 2 PRECEDING AND 1 PRECEDING) AS "c1",""",
+                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC GROUPS BETWEEN CURRENT ROW AND CURRENT ROW) AS "c2",""",
+                """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC GROUPS BETWEEN 1 FOLLOWING AND 2 FOLLOWING) AS "c3"""",
                 "FROM",
                 """    "user" AS "t1""""
             )
+        )
+
+    test("a groups frame rejects illegal unbounded endpoints"):
+        assertEquals(
+            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedPreceding, unboundedPreceding)))")),
+            List("A window frame cannot end at unbounded preceding.")
+        )
+        assertEquals(
+            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedFollowing, unboundedFollowing)))")),
+            List("A window frame cannot start from unbounded following.")
         )
 
     test("a groups frame rejects every reversed bound pair"):

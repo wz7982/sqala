@@ -691,27 +691,44 @@ object CanInWindow:
         error("Window function calls cannot contain ungrouped column references.")
 
 /**
- * Validates that the start frame precedes the end frame.
+ * Validates that the start frame precedes the end frame, and that the
+ * frame neither starts from unbounded following nor ends at unbounded
+ * preceding.
  */
 trait ValidateFrame[SS <: Int, SN <: String, ES <: Int, EN <: String]
 
 object ValidateFrame:
     given validate[SS <: Int, SN <: String, ES <: Int, EN <: String](using
-        SS <= ES =:= true
+        SS <= ES =:= true,
+        NotGiven[ES =:= 1],
+        NotGiven[SS =:= 5]
     ): ValidateFrame[SS, SN, ES, EN]()
 
     inline given fallback[SS <: Int, SN <: String, ES <: Int, EN <: String](using
-        SS <= ES =:= false
+        NotGiven[ValidateFrame[SS, SN, ES, EN]]
     ): ValidateFrame[SS, SN, ES, EN] =
-        ${ errorMacro[SN, EN] }
+        ${ errorMacro[SS, SN, ES, EN] }
 
-    def errorMacro[S: Type, E: Type](using q: Quotes): Nothing =
+    def errorMacro[SS: Type, SN: Type, ES: Type, EN: Type](using q: Quotes): Nothing =
         import q.reflect.*
 
-        val start = Type.show[S].replace("\"", "")
-        val end = Type.show[E].replace("\"", "")
+        val start = Type.show[SN].replace("\"", "")
+        val end = Type.show[EN].replace("\"", "")
 
-        report.errorAndAbort(s"Frame starting from $start cannot end at $end.")
+        def intOf[T: Type]: Int = 
+            TypeRepr.of[T].dealias match
+                case ConstantType(IntConstant(v)) => v
+                case _ => -1
+
+        val ss = intOf[SS]
+        val es = intOf[ES]
+
+        val message =
+            if ss > es then s"Frame starting from $start cannot end at $end."
+            else if ss == 5 then "A window frame cannot start from unbounded following."
+            else "A window frame cannot end at unbounded preceding."
+
+        report.errorAndAbort(message)
 
 /**
  * Validates that the expression can be called over.
