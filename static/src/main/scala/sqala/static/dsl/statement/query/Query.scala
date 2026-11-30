@@ -193,7 +193,7 @@ abstract class Query[T, OKS <: Tuple, L <: Int, S <: QuerySize](
      * }}}
      */
     def take(n: Int)(using
-        s: TakeSize[n.type]
+        s: TakeSize[n.type, S]
     ): Query[T, OKS, L, s.R]
 
      /**

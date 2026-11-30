@@ -8,13 +8,107 @@ import scala.annotation.{implicitAmbiguous, implicitNotFound}
 import scala.util.NotGiven
 
 /**
- * Lifts values, expressions, and subqueries for `sortBy` in
- * queries. `S` is the query size. `CL` is the current query
- * context level.
+ * Lifts values and expressions for `sortBy` before `map`. `CL` is
+ * the current query context level.
  */
 @implicitAmbiguous("This value cannot be converted to a sort expression.")
 @implicitNotFound("This value cannot be converted to a sort expression.")
-trait AsSortItem[T, S <: QuerySize, CL <: Int]:
+trait AsTableSortItem[T, CL <: Int]:
+    /**
+     * The expression kind tuple of the sort item.
+     */
+    type KS <: Tuple
+
+    /**
+     * Converts the value to a `Sort`.
+     */
+    def asSort(x: T): Sort[?, ?]
+
+object AsTableSortItem:
+    type Aux[T, CL <: Int, OKS <: Tuple] = AsTableSortItem[T, CL]:
+        type KS = OKS
+
+    given expr[T, CL <: Int](using
+        a: AsExpr[T, CL],
+        as: ValidateArgType[AsSqlExpr, a.R, "scalar"],
+        kt: KindToTuple[a.K],
+        i: CanInTableSortBy[kt.R],
+        nv: SortByNotAllowedValue[a.K]
+    ): Aux[T, CL, kt.R] =
+        new AsTableSortItem[T, CL]:
+            type KS = kt.R
+
+            def asSort(x: T): Sort[?, ?] =
+                Sort(IrOrderingItem(a.asExpr(x).expr, SqlOrdering.Asc, None))
+
+    given sort[T, EK <: ExprKind, CL <: Int](using
+        as: ValidateArgType[AsSqlExpr, T, "scalar"],
+        kt: KindToTuple[EK],
+        i: CanInTableSortBy[kt.R],
+        nv: SortByNotAllowedValue[EK]
+    ): Aux[Sort[T, EK], CL, kt.R] =
+        new AsTableSortItem[Sort[T, EK], CL]:
+            type KS = kt.R
+
+            def asSort(x: Sort[T, EK]): Sort[?, ?] =
+                x
+
+/**
+ * Collects sort items for `sortBy` before `map`. `CL` is the
+ * current query context level.
+ */
+@implicitAmbiguous("This value cannot be converted to a sort expression.")
+@implicitNotFound("This value cannot be converted to a sort expression.")
+trait AsTableSort[T, CL <: Int]:
+    /**
+     * The combined kind tuple of the sort clause.
+     */
+    type KS <: Tuple
+
+    /**
+     * Converts the value to a list of `Sort` values.
+     */
+    def asSorts(x: T): List[Sort[?, ?]]
+
+object AsTableSort:
+    type Aux[T, CL <: Int, OKS <: Tuple] = AsTableSort[T, CL]:
+        type KS = OKS
+
+    given item[T, CL <: Int](using a: AsTableSortItem[T, CL]): Aux[T, CL, a.KS] =
+        new AsTableSort[T, CL]:
+            type KS = a.KS
+
+            def asSorts(x: T): List[Sort[?, ?]] =
+                a.asSort(x) :: Nil
+
+    given tuple[H, T <: Tuple, CL <: Int](using
+        h: AsTableSortItem[H, CL],
+        t: AsTableSort[T, CL],
+        c: CombineKindTuple[h.KS, t.KS]
+    ): Aux[H *: T, CL, c.R] =
+        new AsTableSort[H *: T, CL]:
+            type KS = c.R
+
+            def asSorts(x: H *: T): List[Sort[?, ?]] =
+                h.asSort(x.head) :: t.asSorts(x.tail)
+
+    given tuple1[H, CL <: Int](using
+        h: AsTableSortItem[H, CL],
+        c: CombineKindTuple[h.KS, EmptyTuple]
+    ): Aux[H *: EmptyTuple, CL, c.R] =
+        new AsTableSort[H *: EmptyTuple, CL]:
+            type KS = c.R
+
+            def asSorts(x: H *: EmptyTuple): List[Sort[?, ?]] =
+                h.asSort(x.head) :: Nil
+
+/**
+ * Lifts values and expressions for `sortBy` after `map`. `CL` is
+ * the current query context level.
+ */
+@implicitAmbiguous("This value cannot be converted to a sort expression.")
+@implicitNotFound("This value cannot be converted to a sort expression.")
+trait AsSortItem[T, CL <: Int]:
     /**
      * The expression kind tuple of the sort item.
      */
@@ -26,42 +120,44 @@ trait AsSortItem[T, S <: QuerySize, CL <: Int]:
     def asSort(x: T): Sort[?, ?]
 
 object AsSortItem:
-    type Aux[T, S <: QuerySize, CL <: Int, OKS <: Tuple] =
-        AsSortItem[T, S, CL]:
-            type KS = OKS
+    type Aux[T, CL <: Int, OKS <: Tuple] = AsSortItem[T, CL]:
+        type KS = OKS
 
-    given expr[T, S <: QuerySize, CL <: Int](using
+    given expr[T, CL <: Int](using
         a: AsExpr[T, CL],
         as: ValidateArgType[AsSqlExpr, a.R, "scalar"],
         kt: KindToTuple[a.K],
-        i: CanInSortBy[kt.R, S],
         nv: SortByNotAllowedValue[a.K]
-    ): Aux[T, S, CL, kt.R] =
-        new AsSortItem[T, S, CL]:
+    ): Aux[T, CL, kt.R] =
+        new AsSortItem[T, CL]:
             type KS = kt.R
 
             def asSort(x: T): Sort[?, ?] =
                 Sort(IrOrderingItem(a.asExpr(x).expr, SqlOrdering.Asc, None))
 
-    given sort[T, EK <: ExprKind, S <: QuerySize, CL <: Int](using
+    given sort[T, EK <: ExprKind, CL <: Int](using
         as: ValidateArgType[AsSqlExpr, T, "scalar"],
         kt: KindToTuple[EK],
-        i: CanInSortBy[kt.R, S],
         nv: SortByNotAllowedValue[EK]
-    ): Aux[Sort[T, EK], S, CL, kt.R] =
-        new AsSortItem[Sort[T, EK], S, CL]:
+    ): Aux[Sort[T, EK], CL, kt.R] =
+        new AsSortItem[Sort[T, EK], CL]:
             type KS = kt.R
 
             def asSort(x: Sort[T, EK]): Sort[?, ?] =
                 x
 
 /**
- * Collects sort items for `sortBy` in queries. `S` is the query
- * size. `CL` is the current query context level.
+ * Collects sort items for `sortBy` after `map`. `PKS` is the
+ * projection kind tuple. `CL` is the current query context level.
  */
 @implicitAmbiguous("This value cannot be converted to a sort expression.")
 @implicitNotFound("This value cannot be converted to a sort expression.")
-trait AsSort[T, S <: QuerySize, CL <: Int]:
+trait AsSort[T, S <: QuerySize, PKS <: Tuple, CL <: Int]:
+    /**
+     * The query size after sorting.
+     */
+    type R <: QuerySize
+
     /**
      * The combined kind tuple of the sort clause.
      */
@@ -73,36 +169,107 @@ trait AsSort[T, S <: QuerySize, CL <: Int]:
     def asSorts(x: T): List[Sort[?, ?]]
 
 object AsSort:
-    type Aux[T, S <: QuerySize, CL <: Int, OKS <: Tuple] = AsSort[T, S, CL]:
+    type Aux[T, S <: QuerySize, PKS <: Tuple, CL <: Int, O <: QuerySize, OKS <: Tuple] = AsSort[T, S, PKS, CL]:
+        type R = O
+
         type KS = OKS
 
-    given item[T, S <: QuerySize, CL <: Int](using a: AsSortItem[T, S, CL]): Aux[T, S, CL, a.KS] =
-        new AsSort[T, S, CL]:
+    given item[T, S <: QuerySize, PKS <: Tuple, CL <: Int](using
+        a: AsSortItem[T, CL],
+        i: CanInSortBy[S, PKS, a.KS, CL]
+    ): Aux[T, S, PKS, CL, i.R, a.KS] =
+        new AsSort[T, S, PKS, CL]:
+            type R = i.R
+
             type KS = a.KS
 
             def asSorts(x: T): List[Sort[?, ?]] =
                 a.asSort(x) :: Nil
 
-    given tuple[H, T <: Tuple, S <: QuerySize, CL <: Int](using
-        h: AsSortItem[H, S, CL],
-        t: AsSort[T, S, CL],
-        c: CombineKindTuple[h.KS, t.KS]
-    ): Aux[H *: T, S, CL, c.R] =
-        new AsSort[H *: T, S, CL]:
+    given tuple[H, T <: Tuple, S <: QuerySize, PKS <: Tuple, CL <: Int](using
+        h: AsSortItem[H, CL],
+        t: AsSort[T, S, PKS, CL],
+        c: CombineKindTuple[h.KS, t.KS],
+        i: CanInSortBy[S, PKS, c.R, CL]
+    ): Aux[H *: T, S, PKS, CL, i.R, c.R] =
+        new AsSort[H *: T, S, PKS, CL]:
+            type R = i.R
+
             type KS = c.R
 
             def asSorts(x: H *: T): List[Sort[?, ?]] =
                 h.asSort(x.head) :: t.asSorts(x.tail)
 
-    given tuple1[H, S <: QuerySize, CL <: Int](using
-        h: AsSortItem[H, S, CL],
-        c: CombineKindTuple[h.KS, EmptyTuple]
-    ): Aux[H *: EmptyTuple, S, CL, c.R] =
-        new AsSort[H *: EmptyTuple, S, CL]:
+    given tuple1[H, S <: QuerySize, PKS <: Tuple, CL <: Int](using
+        h: AsSortItem[H, CL],
+        c: CombineKindTuple[h.KS, EmptyTuple],
+        i: CanInSortBy[S, PKS, c.R, CL]
+    ): Aux[H *: EmptyTuple, S, PKS, CL, i.R, c.R] =
+        new AsSort[H *: EmptyTuple, S, PKS, CL]:
+            type R = i.R
+
             type KS = c.R
 
             def asSorts(x: H *: EmptyTuple): List[Sort[?, ?]] =
                 h.asSort(x.head) :: Nil
+
+/**
+ * Lifts column expressions for `sortBy` on a set query. `CL` is
+ * the current query context level.
+ */
+@implicitAmbiguous("This value cannot be converted to a sort expression.")
+@implicitNotFound("This value cannot be converted to a sort expression.")
+trait AsSetSortItem[T, CL <: Int]:
+    /**
+     * Converts the value to a `Sort`.
+     */
+    def asSort(x: T): Sort[?, ?]
+
+object AsSetSortItem:
+    given expr[T, CL <: Int](using
+        a: AsExpr[T, CL],
+        as: ValidateArgType[AsSqlExpr, a.R, "scalar"],
+        i: CanInSetSortBy[a.K, CL]
+    ): AsSetSortItem[T, CL] with
+        def asSort(x: T): Sort[?, ?] =
+            Sort(IrOrderingItem(a.asExpr(x).expr, SqlOrdering.Asc, None))
+
+    given sort[T, EK <: ExprKind, CL <: Int](using
+        as: ValidateArgType[AsSqlExpr, T, "scalar"],
+        i: CanInSetSortBy[EK, CL]
+    ): AsSetSortItem[Sort[T, EK], CL] with
+        def asSort(x: Sort[T, EK]): Sort[?, ?] =
+            x
+
+/**
+ * Collects sort items for `sortBy` on a set query. `CL` is the
+ * current query context level.
+ */
+@implicitAmbiguous("This value cannot be converted to a sort expression.")
+@implicitNotFound("This value cannot be converted to a sort expression.")
+trait AsSetSort[T, CL <: Int]:
+    /**
+     * Converts the value to a list of `Sort` values.
+     */
+    def asSorts(x: T): List[Sort[?, ?]]
+
+object AsSetSort:
+    given item[T, CL <: Int](using a: AsSetSortItem[T, CL]): AsSetSort[T, CL] with
+        def asSorts(x: T): List[Sort[?, ?]] =
+            a.asSort(x) :: Nil
+
+    given tuple[H, T <: Tuple, CL <: Int](using
+        h: AsSetSortItem[H, CL],
+        t: AsSetSort[T, CL]
+    ): AsSetSort[H *: T, CL] with
+        def asSorts(x: H *: T): List[Sort[?, ?]] =
+            h.asSort(x.head) :: t.asSorts(x.tail)
+
+    given tuple1[H, CL <: Int](using
+        h: AsSetSortItem[H, CL]
+    ): AsSetSort[H *: EmptyTuple, CL] with
+        def asSorts(x: H *: EmptyTuple): List[Sort[?, ?]] =
+            h.asSort(x.head) :: Nil
 
 /**
  * Lifts values, expressions, and subqueries for `sortBy` after

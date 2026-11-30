@@ -34,6 +34,30 @@ class A2_SubquerySize extends munit.FunSuite:
         assertEquals(compileErrors("from(User).map(u => from(Post).map(p => p.id).take(1))"), "")
         assert(compileErrors("from(User).map(u => from(Post).map(p => p.id).take(2))").startsWith("error: More than one row returned by a subquery used as an expression."))
 
+    test("take keeps an already single-row subquery single-row"):
+        assertEquals(compileErrors("from(User).map(u => from(Post).map(p => count()).take(0))"), "")
+        assertEquals(compileErrors("from(User).map(u => from(Post).map(p => count()).take(1))"), "")
+        assertEquals(compileErrors("from(User).map(u => from(Post).map(p => count()).take(5))"), "")
+
+    test("take on a multi-row subquery infers size from the row count"):
+        assertEquals(compileErrors("from(User).map(u => from(Post).map(p => p.id).take(0))"), "")
+        assertEquals(compileErrors("from(User).map(u => from(Post).map(p => p.id).take(1))"), "")
+        assert(compileErrors("from(User).map(u => from(Post).map(p => p.id).take(2))").startsWith("error: More than one row returned by a subquery used as an expression."))
+        assert(compileErrors("from(User).map(u => from(Post).map(p => p.id).take(5))").startsWith("error: More than one row returned by a subquery used as an expression."))
+
+    test("an outer-column aggregate with a current-level expression is single-row"):
+        assertEquals(compileErrors("from(User).map(u => from(Post).map(p => count(u.id) + count(p.id)))"), "")
+        assertEquals(compileErrors("from(User).map(u => from(Post).map(p => count(u.id + p.id)))"), "")
+        assertEquals(compileErrors("from(User).map(u => from(Post).map(p => sum(u.age + p.viewCount)))"), "")
+        assertEquals(compileErrors("from(User).groupBy(u => (id = u.id, age = u.age)).having((g, u) => (g.id, g.age) === from(Post).map(p => (count(g.id), count(p.id)))).map((g, u) => g)"), "")
+
+    test("sorting an outer-column aggregate by a current-level aggregate is single-row"):
+        assertEquals(compileErrors("from(User).map(u => from(Post).map(p => count(u.id)).sortBy(p => count(p.id)))"), "")
+        assertEquals(compileErrors("from(User).map(u => from(Post).map(p => count(u.id)).sortBy(p => count(p.id)).sortBy(p => count(p.id)))"), "")
+
+    test("an already single-row sorted subquery still rejects an incompatible sort"):
+        assert(compileErrors("from(User).map(u => from(Post).map(p => count(u.id)).sortBy(p => count(p.id)).sortBy(p => p.id))").nonEmpty)
+
     test("a multi-row subquery is still valid under exists and in"):
         assertEquals(compileErrors("from(User).filter(u => exists(from(Post).filter(p => p.userId === u.id).map(p => p.id)))"), "")
         assertEquals(compileErrors("from(User).filter(u => u.id.in(from(Post).map(p => p.userId)))"), "")
