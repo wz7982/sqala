@@ -205,7 +205,7 @@ object Insert:
      * Creates an `INSERT` statement from entity objects, excluding
      * auto-increment columns.
      */
-    inline def insertByEntities[T <: Product](entities: Seq[T])(using
+    private[sqala] inline def insertByEntities[T <: Product](entities: Seq[T])(using
         p: Mirror.ProductOf[T]
     ): Insert[T, InsertEntity] =
         val tableName = TableMacro.tableName[T]
