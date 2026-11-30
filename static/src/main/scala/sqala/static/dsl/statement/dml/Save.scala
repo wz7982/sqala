@@ -31,7 +31,7 @@ object Save:
      * Creates an upsert statement from an entity, determining
      * primary key and update columns from table metadata.
      */
-    inline def saveByEntity[T <: Product](entity: T)(using m: Mirror.ProductOf[T]): Save =
+    private[sqala] inline def saveByEntity[T <: Product](entity: T)(using m: Mirror.ProductOf[T]): Save =
         val tableName = TableMacro.tableName[T]
         val metaData = TableMacro.tableMetaData[T]
         val columns = metaData.columns

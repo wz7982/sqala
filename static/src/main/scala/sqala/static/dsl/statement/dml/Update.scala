@@ -143,7 +143,7 @@ object Update:
      * When `skipNone` is `true`, fields with `None` values are
      * omitted from the update.
      */
-    inline def updateByEntity[T <: Product](entity: T, skipNone: Boolean = false)(using
+    private[sqala] inline def updateByEntity[T <: Product](entity: T, skipNone: Boolean = false)(using
         p: Mirror.ProductOf[T]
     ): Update[T, UpdateEntity] =
         val metaData = TableMacro.tableMetaData[T]
