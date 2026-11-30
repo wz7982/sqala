@@ -27,7 +27,7 @@ sealed class SelectQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
         SelectQuery(params, newTree)
 
     override def take(n: Int)(using
-        s: TakeSize[n.type]
+        s: TakeSize[n.type, S]
     ): SelectQuery[T, OKS, L, s.R] =
         val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
         val limit = tree.limit
@@ -134,9 +134,7 @@ sealed class SortedSelectQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
      * from(User).sortBy(u => u.name).takeWithTies(5)
      * }}}
      */
-    def takeWithTies(n: Int)(using
-        s: TakeSize[n.type]
-    ): SelectQuery[T, OKS, L, s.R] =
+    def takeWithTies(n: Int): SelectQuery[T, OKS, L, ManyRows] =
         val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
         val limit = tree.limit
             .map(l => IrLimit(l.offset, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.WithTies))))
@@ -220,10 +218,9 @@ final class TableQuery[T, OKS <: Tuple, L <: Int](
      * }}}
      */
     def sortBy[S](f: QueryContext[L] ?=> T => S)(using
-        a: AsSort[S, ManyRows, L],
+        a: AsTableSort[S, L],
         e: ExcludeCurrentLevelColumn[a.KS, L],
-        c: CombineKindTuple[OKS, e.R],
-        an: AggNotNested[a.KS]
+        c: CombineKindTuple[OKS, e.R]
     ): SortedTableQuery[T, c.R, L] =
         val sort = a.asSorts(f(params))
         SortedTableQuery(
@@ -250,10 +247,10 @@ final class TableQuery[T, OKS <: Tuple, L <: Int](
     def map[M](f: QueryContext[L] ?=> T => M)(using
         a: AsMap[M, L],
         e: ExcludeCurrentLevelColumn[a.KS, L],
-        i: CanInMap[a.KS, e.R],
+        i: CanInMap[a.KS, e.R, L],
         c: CombineKindTuple[OKS, e.R],
         an: AggNotNested[a.KS]
-    ): MappedQuery[a.R, T, c.R, L, i.R] =
+    ): MappedQuery[a.R, T, a.KS, c.R, L, i.R] =
         val mapped = f(params)
         val selectItems = a.asSelectItems(mapped, 1)
         MappedQuery(
@@ -274,7 +271,7 @@ final class TableQuery[T, OKS <: Tuple, L <: Int](
     def mapDistinct[M](f: QueryContext[L] ?=> T => M)(using
         a: AsMap[M, L],
         e: ExcludeCurrentLevelColumn[a.KS, L],
-        i: CanInMap[a.KS, e.R],
+        i: CanInMap[a.KS, e.R, L],
         c: CombineKindTuple[OKS, e.R],
         td: TransformKind[M, Distinct, L],
         an: AggNotNested[a.KS]
@@ -417,10 +414,9 @@ final class SortedTableQuery[T, OKS <: Tuple, L <: Int](
      * }}}
      */
     def sortBy[S](f: QueryContext[L] ?=> T => S)(using
-        a: AsSort[S, ManyRows, L],
+        a: AsTableSort[S, L],
         e: ExcludeCurrentLevelColumn[a.KS, L],
-        c: CombineKindTuple[OKS, e.R],
-        an: AggNotNested[a.KS]
+        c: CombineKindTuple[OKS, e.R]
     ): SortedTableQuery[T, c.R, L] =
         val sort = a.asSorts(f(params))
         SortedTableQuery(
@@ -431,7 +427,7 @@ final class SortedTableQuery[T, OKS <: Tuple, L <: Int](
 /**
  * A `SELECT` query after `map` projection.
  */
-final class MappedQuery[M, T, OKS <: Tuple, L <: Int, S <: QuerySize](
+final class MappedQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySize](
     override private[sqala] val params: M,
     private[sqala] val tables: T,
     override private[sqala] val tree: IrQuery.Select
@@ -447,11 +443,11 @@ final class MappedQuery[M, T, OKS <: Tuple, L <: Int, S <: QuerySize](
      * }}}
      */
     def sortBy[SS](f: QueryContext[L] ?=> T => SS)(using
-        a: AsSort[SS, S, L],
+        a: AsSort[SS, S, PKS, L],
         e: ExcludeCurrentLevelColumn[a.KS, L],
         c: CombineKindTuple[OKS, e.R],
         an: AggNotNested[a.KS]
-    ): MappedSortedQuery[M, T, c.R, L, S] =
+    ): MappedSortedQuery[M, T, PKS, c.R, L, a.R] =
         val sort = a.asSorts(f(tables))
         MappedSortedQuery(
             params,
@@ -462,7 +458,7 @@ final class MappedQuery[M, T, OKS <: Tuple, L <: Int, S <: QuerySize](
 /**
  * A `SELECT` query after `map` and `sortBy`.
  */
-final class MappedSortedQuery[M, T, OKS <: Tuple, L <: Int, S <: QuerySize](
+final class MappedSortedQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySize](
     override private[sqala] val params: M,
     private[sqala] val tables: T,
     override private[sqala] val tree: IrQuery.Select
@@ -478,11 +474,11 @@ final class MappedSortedQuery[M, T, OKS <: Tuple, L <: Int, S <: QuerySize](
      * }}}
      */
     def sortBy[SS](f: QueryContext[L] ?=> T => SS)(using
-        a: AsSort[SS, S, L],
+        a: AsSort[SS, S, PKS, L],
         e: ExcludeCurrentLevelColumn[a.KS, L],
         c: CombineKindTuple[OKS, e.R],
         an: AggNotNested[a.KS]
-    ): MappedSortedQuery[M, T, c.R, L, S] =
+    ): MappedSortedQuery[M, T, PKS, c.R, L, a.R] =
         val sort = a.asSorts(f(tables))
         MappedSortedQuery(
             params,

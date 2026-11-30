@@ -230,8 +230,8 @@ class Q6_LockFetch extends munit.FunSuite:
         assert(compileErrors("from(User).takeWithTies(5)").nonEmpty)
         assert(compileErrors("from(User).union(from(User)).takeWithTies(5)").nonEmpty)
 
-    test("takeWithTies participates in row count inference"):
-        assertEquals(compileErrors("from(User).map(u => from(User).map(x => x.id).sortBy(x => x.id).takeWithTies(1).asExpr)"), "")
+    test("takeWithTies always yields a multi-row subquery"):
+        assert(compileErrors("from(User).map(u => from(User).map(x => x.id).sortBy(x => x.id).takeWithTies(1).asExpr)").nonEmpty)
         assert(compileErrors("from(User).map(u => from(User).map(x => x.id).sortBy(x => x.id).takeWithTies(2).asExpr)").nonEmpty)
 
     test("filterIf applies the condition only when the test holds"):

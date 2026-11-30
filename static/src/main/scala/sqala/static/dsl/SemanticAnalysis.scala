@@ -929,52 +929,86 @@ object CanInSimpleClause:
 /**
  * Validates that a kind tuple can appear in a `map` clause.
  */
-trait CanInMap[KS <: Tuple, OKS <: Tuple]:
+trait CanInMap[KS <: Tuple, OKS <: Tuple, CL <: Int]:
     /**
      * The resulting query size.
      */
     type R <: QuerySize
 
 object CanInMap:
-    type Aux[KS <: Tuple, OKS <: Tuple, O <: QuerySize] = CanInMap[KS, OKS]:
+    type Aux[KS <: Tuple, OKS <: Tuple, CL <: Int, O <: QuerySize] = CanInMap[KS, OKS, CL]:
         type R = O
 
-    given oneRow[KS <: Tuple](using
+    given oneRow[KS <: Tuple, CL <: Int](using
         ha: HasKind[KS, Agg[?]],
         ia: ha.R =:= true,
         hc: HasKind[KS, Column[?]],
         nc: hc.R =:= false,
         hu: HasKind[KS, UngroupedColumn[?]],
         nu: hu.R =:= false
-    ): Aux[KS, EmptyTuple, OneRow] =
-        new CanInMap[KS, EmptyTuple]:
+    ): Aux[KS, EmptyTuple, CL, OneRow] =
+        new CanInMap[KS, EmptyTuple, CL]:
             type R = OneRow
 
-    given manyRowsRefOuterLayer[KS <: Tuple, OKS <: Tuple](using
+    given oneRowRefOuterLayer[KS <: Tuple, OKS <: Tuple, CL <: Int](using
         n: NotGiven[OKS =:= EmptyTuple],
         ha: HasKind[KS, Agg[?]],
         ia: ha.R =:= true,
         hc: HasKind[KS, Column[?]],
         nc: hc.R =:= false,
         hu: HasKind[KS, UngroupedColumn[?]],
-        nu: hu.R =:= false
-    ): Aux[KS, OKS, ManyRows] =
-        new CanInMap[KS, OKS]:
+        nu: hu.R =:= false,
+        i: IncludeCurrentLevelColumn[KS, CL],
+        p: NotGiven[i.R =:= EmptyTuple]
+    ): Aux[KS, OKS, CL, OneRow] =
+        new CanInMap[KS, OKS, CL]:
+            type R = OneRow
+
+    given manyRowsRefOuterLayer[KS <: Tuple, OKS <: Tuple, CL <: Int](using
+        n: NotGiven[OKS =:= EmptyTuple],
+        ha: HasKind[KS, Agg[?]],
+        ia: ha.R =:= true,
+        hc: HasKind[KS, Column[?]],
+        nc: hc.R =:= false,
+        hu: HasKind[KS, UngroupedColumn[?]],
+        nu: hu.R =:= false,
+        i: IncludeCurrentLevelColumn[KS, CL],
+        p: i.R =:= EmptyTuple
+    ): Aux[KS, OKS, CL, ManyRows] =
+        new CanInMap[KS, OKS, CL]:
             type R = ManyRows
 
-    given manyRows[KS <: Tuple, OKS <: Tuple](using
+    given manyRows[KS <: Tuple, OKS <: Tuple, CL <: Int](using
         ha: HasKind[KS, Agg[?]],
         ia: ha.R =:= false,
         hu: HasKind[KS, UngroupedColumn[?]],
         nu: hu.R =:= false
-    ): Aux[KS, OKS, ManyRows] =
-        new CanInMap[KS, OKS]:
+    ): Aux[KS, OKS, CL, ManyRows] =
+        new CanInMap[KS, OKS, CL]:
             type R = ManyRows
 
-    inline given fallback[KS <: Tuple, OKS <: Tuple](using
-        NotGiven[CanInMap[KS, OKS]]
-    ): CanInMap[KS, OKS] =
+    inline given fallback[KS <: Tuple, OKS <: Tuple, CL <: Int](using
+        NotGiven[CanInMap[KS, OKS, CL]]
+    ): CanInMap[KS, OKS, CL] =
         error("Ungrouped column references must appear in the groupBy clause or be used in an aggregate function.")
+
+/**
+ * Validates that a kind is not a bare scalar value before it is used as a
+ * `sortBy` expression.
+ */
+trait SortByNotAllowedValue[K <: ExprKind]
+
+object SortByNotAllowedValue:
+    given validate[K <: ExprKind](using
+        hv: IsKind[K, Value],
+        nv: hv.R =:= false
+    ): SortByNotAllowedValue[K]()
+
+    inline given fallback[K <: ExprKind](using
+        hv: IsKind[K, Value],
+        iv: hv.R =:= true
+    ): SortByNotAllowedValue[K] =
+        error("Scalar value are not allowed in sortBy.")
 
 /**
  * Validates that a kind tuple can appear in a `map` clause
@@ -996,48 +1030,58 @@ object CanInGroupedMap:
         error("Ungrouped column references must appear in the groupBy clause or be used in an aggregate function.")
 
 /**
- * Validates that a kind tuple can appear in a `sortBy` clause.
- * `S` is the query size of the result.
+ * Validates that a kind tuple can appear in a `sortBy` clause
+ * before `map`. Aggregate functions are not allowed.
  */
-trait CanInSortBy[KS <: Tuple, S <: QuerySize]
-
-object CanInSortBy:
-    given oneRow[KS <: Tuple](using
-        hc: HasKind[KS, Column[?]],
-        nc: hc.R =:= false,
-        hu: HasKind[KS, UngroupedColumn[?]],
-        nu: hu.R =:= false
-    ): CanInSortBy[KS, OneRow]()
-
-    given manyRows[KS <: Tuple](using
+trait CanInTableSortBy[KS <: Tuple]
+ 
+object CanInTableSortBy:
+    given validate[KS <: Tuple](using
         ha: HasKind[KS, Agg[?]],
-        ia: ha.R =:= false,
+        na: ha.R =:= false,
         hu: HasKind[KS, UngroupedColumn[?]],
         nu: hu.R =:= false
-    ): CanInSortBy[KS, ManyRows]()
-
-    inline given fallback[KS <: Tuple, S <: QuerySize](using
-        NotGiven[CanInSortBy[KS, S]]
-    ): CanInSortBy[KS, S] =
+    ): CanInTableSortBy[KS]()
+ 
+    inline given fallback[KS <: Tuple](using
+        NotGiven[CanInTableSortBy[KS]]
+    ): CanInTableSortBy[KS] =
         error("Ungrouped column references must appear in the groupBy clause or be used in an aggregate function.")
 
 /**
- * Validates that a kind is not a bare scalar value before it is used as a
- * `sortBy` expression.
+ * Validates that a sort clause is compatible with the projection
+ * kinds `PKS`, and computes the resulting query size. `S` is the
+ * current query size: an already single-row query is still validated
+ * but stays single-row. Otherwise the projection and sort kinds are
+ * combined and reused by `CanInMap`, so an aggregate projection sorted
+ * by a current-level aggregate becomes single-row.
  */
-trait SortByNotAllowedValue[K <: ExprKind]
+trait CanInSortBy[S <: QuerySize, PKS <: Tuple, SKS <: Tuple, CL <: Int]:
+    /**
+     * The query size after sorting.
+     */
+    type R <: QuerySize
 
-object SortByNotAllowedValue:
-    given validate[K <: ExprKind](using
-        hv: IsKind[K, Value],
-        nv: hv.R =:= false
-    ): SortByNotAllowedValue[K]()
+object CanInSortBy:
+    type Aux[S <: QuerySize, PKS <: Tuple, SKS <: Tuple, CL <: Int, O <: QuerySize] =
+        CanInSortBy[S, PKS, SKS, CL]:
+            type R = O
 
-    inline given fallback[K <: ExprKind](using
-        hv: IsKind[K, Value],
-        iv: hv.R =:= true
-    ): SortByNotAllowedValue[K] =
-        error("Scalar value are not allowed in sortBy.")
+    given oneRow[PKS <: Tuple, SKS <: Tuple, CL <: Int](using
+        c: CombineKindTuple[PKS, SKS],
+        e: ExcludeCurrentLevelColumn[c.R, CL],
+        i: CanInMap[c.R, e.R, CL]
+    ): Aux[OneRow, PKS, SKS, CL, OneRow] =
+        new CanInSortBy[OneRow, PKS, SKS, CL]:
+            type R = OneRow
+
+    given manyRows[PKS <: Tuple, SKS <: Tuple, CL <: Int](using
+        c: CombineKindTuple[PKS, SKS],
+        e: ExcludeCurrentLevelColumn[c.R, CL],
+        i: CanInMap[c.R, e.R, CL]
+    ): Aux[ManyRows, PKS, SKS, CL, i.R] =
+        new CanInSortBy[ManyRows, PKS, SKS, CL]:
+            type R = i.R
 
 /**
  * Validates that a kind tuple can appear in a `sortBy` clause
@@ -1072,6 +1116,20 @@ object CanInDistinctSortBy:
         NotGiven[CanInDistinctSortBy[T, CL]]
     ): CanInDistinctSortBy[T, CL] =
         error("For mapDistinct, sortBy expressions must appear in map.")
+
+/**
+ * Validates that a kind is a single column of the current query
+ * context level `CL`, for `sortBy` on a set query.
+ */
+trait CanInSetSortBy[K <: ExprKind, CL <: Int]
+ 
+object CanInSetSortBy:
+    given column[CL <: Int]: CanInSetSortBy[Column[CL], CL]()
+ 
+    inline given fallback[K <: ExprKind, CL <: Int](using
+        NotGiven[CanInSetSortBy[K, CL]]
+    ): CanInSetSortBy[K, CL] =
+        error("Only current level columns can be used in sortBy of a set query.")
 
 /**
  * Validates that a kind is not a bare scalar value, allowing it to appear
@@ -1230,27 +1288,27 @@ object ValidateSubqueryScope:
 /**
  * Determines the query size after a `take` clause.
  */
-trait TakeSize[T]:
+trait TakeSize[T, CS <: QuerySize]:
     /**
      * The resulting query size.
      */
     type R <: QuerySize
 
 object TakeSize:
-    type Aux[T, O <: QuerySize] = TakeSize[T]:
+    type Aux[T, CS <: QuerySize, O <: QuerySize] = TakeSize[T, CS]:
         type R = O
 
-    given zeroRow: Aux[0, OneRow] =
-        new TakeSize[0]:
+    given zeroRow[CS <: QuerySize]: Aux[0, CS, OneRow] =
+        new TakeSize[0, CS]:
             type R = OneRow
 
-    given oneRow: Aux[1, OneRow] =
-        new TakeSize[1]:
+    given oneRow[CS <: QuerySize]: Aux[1, CS, OneRow] =
+        new TakeSize[1, CS]:
             type R = OneRow
 
-    given manyRows[T](using
+    given other[T, CS <: QuerySize](using
         NotGiven[T =:= 0],
         NotGiven[T =:= 1]
-    ): Aux[T, ManyRows] =
-        new TakeSize[T]:
-            type R = ManyRows
+    ): Aux[T, CS, CS] =
+        new TakeSize[T, CS]:
+            type R = CS

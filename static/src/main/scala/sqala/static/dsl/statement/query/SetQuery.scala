@@ -22,7 +22,7 @@ sealed class SetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
         SetQuery(params, tree.copy(limit = limit))
 
     override def take(n: Int)(using
-        s: TakeSize[n.type]
+        s: TakeSize[n.type, S]
     ): SetQuery[T, OKS, L, s.R] =
         val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
         val limit = tree.limit
@@ -39,11 +39,8 @@ sealed class SetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
      * }}}
      */
     def sortBy[SS](f: QueryContext[L] ?=> T => SS)(using
-        a: AsSort[SS, S, L],
-        e: ExcludeCurrentLevelColumn[a.KS, L],
-        c: CombineKindTuple[OKS, e.R],
-        an: AggNotNested[a.KS]
-    ): SortedSetQuery[T, c.R, L, S] =
+        a: AsSetSort[SS, L]
+    ): SortedSetQuery[T, OKS, L, S] =
         val sort = a.asSorts(f(params))
         SortedSetQuery(
             params,
@@ -74,9 +71,7 @@ final class SortedSetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
      * q1.union(q2).sortBy(c => c.name).takeWithTies(5)
      * }}}
      */
-    def takeWithTies(n: Int)(using
-        s: TakeSize[n.type]
-    ): SetQuery[T, OKS, L, s.R] =
+    def takeWithTies(n: Int): SetQuery[T, OKS, L, ManyRows] =
         val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
         val limit = tree.limit
             .map(l => IrLimit(l.offset, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.WithTies))))
@@ -92,11 +87,8 @@ final class SortedSetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
      * }}}
      */
     override def sortBy[SS](f: QueryContext[L] ?=> T => SS)(using
-        a: AsSort[SS, S, L],
-        e: ExcludeCurrentLevelColumn[a.KS, L],
-        c: CombineKindTuple[OKS, e.R],
-        an: AggNotNested[a.KS]
-    ): SortedSetQuery[T, c.R, L, S] =
+        a: AsSetSort[SS, L]
+    ): SortedSetQuery[T, OKS, L, S] =
         val sort = a.asSorts(f(params))
         SortedSetQuery(
             params,

@@ -176,10 +176,10 @@ final class ConnectBy[T, C, OKS <: Tuple, L <: Int](
     def map[M](f: QueryContext[L] ?=> ConnectByContext ?=> (C, Expr[Int, Column[L]]) => M)(using
         a: AsMap[M, L],
         e: ExcludeCurrentLevelColumn[a.KS, L],
-        i: CanInMap[a.KS, e.R],
+        i: CanInMap[a.KS, e.R, L],
         c: CombineKindTuple[OKS, e.R],
         an: AggNotNested[a.KS]
-    ): WithQuery[a.R, C, c.R, L, i.R] =
+    ): WithQuery[a.R, C, a.KS, c.R, L, i.R] =
         val level: Expr[Int, Column[L]] = Expr(IrExpr.Column(Some(finalCte), seedTree.select.toList.last.alias))
         val mapped = f(cteRow, level)
         val selectItems = a.asSelectItems(mapped, 1)
@@ -191,7 +191,7 @@ final class ConnectBy[T, C, OKS <: Tuple, L <: Int](
 /**
  * A recursive `WITH RECURSIVE` query, produced by `connectBy`.
  */
-sealed class WithQuery[M, T, OKS <: Tuple, L <: Int, S <: QuerySize](
+sealed class WithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySize](
     override private[sqala] val params: M,
     private[sqala] val cteRow: T,
     private[sqala] val level: Expr[Int, Column[L]],
@@ -201,7 +201,7 @@ sealed class WithQuery[M, T, OKS <: Tuple, L <: Int, S <: QuerySize](
 )(using
     override private[sqala] val qc: QueryContext[L]
 ) extends Query[M, OKS, L, S](params, IrQuery.With(recursive, withItems, finalSelect)):
-    override def drop(n: Int): WithQuery[M, T, OKS, L, S] =
+    override def drop(n: Int): WithQuery[M, T, PKS, OKS, L, S] =
         val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
         val limit = finalSelect.limit
             .map(l => IrLimit(Some(expr), l.fetch))
@@ -212,8 +212,8 @@ sealed class WithQuery[M, T, OKS <: Tuple, L <: Int, S <: QuerySize](
      * Limits the result to at most `n` rows. Maps to `LIMIT` or `FETCH NEXT`.
      */
     override def take(n: Int)(using
-        s: TakeSize[n.type]
-    ): WithQuery[M, T, OKS, L, s.R] =
+        s: TakeSize[n.type, S]
+    ): WithQuery[M, T, PKS, OKS, L, s.R] =
         val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
         val limit = finalSelect.limit
             .map(l => IrLimit(l.offset, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.Only))))
@@ -231,11 +231,11 @@ sealed class WithQuery[M, T, OKS <: Tuple, L <: Int, S <: QuerySize](
      * }}}
      */
     def sortBy[SS](f: QueryContext[L] ?=> (T, Expr[Int, Column[L]]) => SS)(using
-        a: AsSort[SS, S, L],
+        a: AsSort[SS, S, PKS, L],
         e: ExcludeCurrentLevelColumn[a.KS, L],
         c: CombineKindTuple[OKS, e.R],
         an: AggNotNested[a.KS]
-    ): SortedWithQuery[M, T, c.R, L, S] =
+    ): SortedWithQuery[M, T, PKS, c.R, L, a.R] =
         val sort = a.asSorts(f(cteRow, level))
         SortedWithQuery(
             params,
@@ -249,7 +249,7 @@ sealed class WithQuery[M, T, OKS <: Tuple, L <: Int, S <: QuerySize](
 /**
  * A sorted recursive query after `sortBy`.
  */
-final class SortedWithQuery[M, T, OKS <: Tuple, L <: Int, S <: QuerySize](
+final class SortedWithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySize](
     override private[sqala] val params: M,
     override private[sqala] val cteRow: T,
     override private[sqala] val level: Expr[Int, Column[L]],
@@ -258,8 +258,8 @@ final class SortedWithQuery[M, T, OKS <: Tuple, L <: Int, S <: QuerySize](
     override private[sqala] val finalSelect: IrQuery.Select
 )(using
     override private[sqala] val qc: QueryContext[L]
-) extends WithQuery[M, T, OKS, L, S](params, cteRow, level, withItems, recursive, finalSelect):
-    override def drop(n: Int): SortedWithQuery[M, T, OKS, L, S] =
+) extends WithQuery[M, T, PKS, OKS, L, S](params, cteRow, level, withItems, recursive, finalSelect):
+    override def drop(n: Int): SortedWithQuery[M, T, PKS, OKS, L, S] =
         val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
         val limit = finalSelect.limit
             .map(l => IrLimit(Some(expr), l.fetch))
@@ -270,9 +270,7 @@ final class SortedWithQuery[M, T, OKS <: Tuple, L <: Int, S <: QuerySize](
      * Limits the result to at most `n` rows, including rows tied with
      * the last row's sort key. Maps to `FETCH NEXT n ROWS WITH TIES`.
      */
-    def takeWithTies(n: Int)(using
-        s: TakeSize[n.type]
-    ): WithQuery[M, T, OKS, L, s.R] =
+    def takeWithTies(n: Int): WithQuery[M, T, PKS, OKS, L, ManyRows] =
         val expr = IrExpr.Native(SqlExpr.NumberLiteral(n))
         val limit = finalSelect.limit
             .map(l => IrLimit(l.offset, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.WithTies))))
@@ -280,11 +278,11 @@ final class SortedWithQuery[M, T, OKS <: Tuple, L <: Int, S <: QuerySize](
         WithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = limit))
 
     override def sortBy[SS](f: QueryContext[L] ?=> (T, Expr[Int, Column[L]]) => SS)(using
-        a: AsSort[SS, S, L],
+        a: AsSort[SS, S, PKS, L],
         e: ExcludeCurrentLevelColumn[a.KS, L],
         c: CombineKindTuple[OKS, e.R],
         an: AggNotNested[a.KS]
-    ): SortedWithQuery[M, T, c.R, L, S] =
+    ): SortedWithQuery[M, T, PKS, c.R, L, a.R] =
         val sort = a.asSorts(f(cteRow, level))
         SortedWithQuery(
             params,

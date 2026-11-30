@@ -125,6 +125,14 @@ class Q4_Clauses extends munit.FunSuite:
             )
         )
 
+    test("sortBy before map rejects aggregate functions"):
+        assertEquals(compileErrors("from(User).sortBy(u => u.id)"), "")
+        assert(compileErrors("from(User).sortBy(u => count(u.id))").nonEmpty)
+
+    test("set query sortBy accepts only current-level columns"):
+        assertEquals(compileErrors("from(User).map(u => u.id).union(from(Post).map(p => p.userId)).sortBy(x => x)"), "")
+        assert(compileErrors("from(User).map(u => u.id).union(from(Post).map(p => p.userId)).sortBy(x => count(x))").nonEmpty)
+
     test("exists correlates the subquery with the outer table"):
         assertEquals(
             sql(from(User).filter(u => exists(from(Post).filter(p => p.userId === u.id).map(p => p.id))).map(u => u.name)),

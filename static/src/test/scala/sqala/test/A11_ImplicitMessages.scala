@@ -24,8 +24,12 @@ class A11_ImplicitMessages extends munit.FunSuite:
         check(compileErrors("summon[AsPartition[Thread, 0]]"), "This value cannot be converted to a partition expression.")
 
     test("sort conversions report their messages"):
-        check(compileErrors("summon[AsSortItem[Thread, ManyRows, 0]]"), "This value cannot be converted to a sort expression.")
-        check(compileErrors("summon[AsSort[Thread, ManyRows, 0]]"), "This value cannot be converted to a sort expression.")
+        check(compileErrors("summon[AsTableSortItem[Thread, 0]]"), "This value cannot be converted to a sort expression.")
+        check(compileErrors("summon[AsTableSort[Thread, 0]]"), "This value cannot be converted to a sort expression.")
+        check(compileErrors("summon[AsSortItem[Thread, 0]]"), "This value cannot be converted to a sort expression.")
+        check(compileErrors("summon[AsSort[Thread, ManyRows, EmptyTuple, 0]]"), "This value cannot be converted to a sort expression.")
+        check(compileErrors("summon[AsSetSortItem[Thread, 0]]"), "This value cannot be converted to a sort expression.")
+        check(compileErrors("summon[AsSetSort[Thread, 0]]"), "This value cannot be converted to a sort expression.")
         check(compileErrors("summon[AsGroupedSortItem[Thread, 0]]"), "This value cannot be converted to a sort expression.")
         check(compileErrors("summon[AsGroupedSort[Thread, 0]]"), "This value cannot be converted to a sort expression.")
         check(compileErrors("summon[AsDistinctSortItem[Thread, 0]]"), "This value cannot be converted to a sort expression.")
@@ -63,7 +67,7 @@ class A11_ImplicitMessages extends munit.FunSuite:
     test("exhaustive type classes compile for any type"):
         summon[Join[Int, Int]]
         summon[ToTuple[Int]]
-        summon[TakeSize[Int]]
+        summon[TakeSize[Int, ManyRows]]
         summon[IsKind[Value, Value]]
         summon[KindToTuple[Value]]
         summon[CombineKindTuple[EmptyTuple, EmptyTuple]]
