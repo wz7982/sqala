@@ -70,8 +70,8 @@ final class JsonValuePart[T](private[sqala] val sqlType: SqlType):
         a: AsExpr[A, CL],
         j: ValidateArgType[SqlJson, a.R, "json"],
         kt: KindToTuple[a.K],
-        ce: CanInJsonValueEmpty[E],
-        cr: CanInJsonValueError[ER],
+        ce: CanInJsonValueEmpty[T, E],
+        cr: CanInJsonValueError[T, ER],
         pp: AsJsonPassing[PK],
         pc: CombineKindTuple[kt.R, pp.KS],
         to: ToOption[Expr[T, Composite[pc.R]]]
@@ -119,8 +119,8 @@ def jsonValue[A, CL <: Int, PK <: Tuple, E, ER](
     a: AsExpr[A, CL],
     j: ValidateArgType[SqlJson, a.R, "json"],
     kt: KindToTuple[a.K],
-    ce: CanInJsonValueEmpty[E],
-    cr: CanInJsonValueError[ER],
+    ce: CanInJsonValueEmpty[String, E],
+    cr: CanInJsonValueError[String, ER],
     pp: AsJsonPassing[PK],
     pc: CombineKindTuple[kt.R, pp.KS]
 ): Expr[Option[String], Composite[pc.R]] =
@@ -400,28 +400,34 @@ def jsonObjectAgg[K, V, CL <: Int](
     )
 
 /**
- * Aggregates values into a JSON array. Maps to `JSON_ARRAYAGG(expr)`.
- * Aggregate functions, window functions, and other expressions not
- * allowed in aggregate calls are rejected at compile time.
+ * Aggregates values into a JSON array, ordering the elements with a sort
+ * specification. Maps to `JSON_ARRAYAGG(expr ORDER BY ...)`. Aggregate
+ * functions, window functions, and other expressions not allowed in
+ * aggregate calls are rejected at compile time, including the sort
+ * expression.
  *
  * {{{
- * from(Post).groupBy(p => p.authorId).map((g, p) => jsonArrayAgg(p.title))
+ * from(Post).groupBy(p => p.authorId).map((g, p) => jsonArrayAgg(p.title, p.id.desc))
  * }}}
  */
-def jsonArrayAgg[A, CL <: Int](
+def jsonArrayAgg[A, ST, SK <: ExprKind, CL <: Int](
     x: A,
+    sortBy: Sort[ST, SK],
     onNull: Option[SqlJsonNullConstructor] = None
 )(using
     qc: QueryContext[CL],
     a: AsExpr[A, CL],
     as: ValidateArgType[AsSqlExpr, a.R, "scalar"],
     kt: KindToTuple[a.K],
-    i: CanInAgg[kt.R, CL]
-): AggExpr[Option[Json], kt.R] =
+    ktw: KindToTuple[SK],
+    i: CanInAgg[kt.R, CL],
+    is: CanInAgg[ktw.R, CL],
+    c: CombineKindTuple[kt.R, ktw.R]
+): AggExpr[Option[Json], c.R] =
     AggExpr(
         IrExpr.JsonArrayAggFunc(
             a.asExpr(x).expr,
-            Nil,
+            sortBy.ordering :: Nil,
             onNull,
             None
         )

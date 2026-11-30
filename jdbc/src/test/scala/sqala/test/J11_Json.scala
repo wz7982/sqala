@@ -95,7 +95,7 @@ class J11_Json_Postgresql extends munit.FunSuite:
 
     test("jsonArrayAgg aggregates values into an array"):
         assertEquals(
-            norm(db.fetch(from(JDoc).groupBy(d => d.id - d.id).map((_, d) => jsonArrayAgg(d.id))).head),
+            norm(db.fetch(from(JDoc).groupBy(d => d.id - d.id).map((_, d) => jsonArrayAgg(d.id, d.id.asc))).head),
             Some("[1,2]")
         )
 

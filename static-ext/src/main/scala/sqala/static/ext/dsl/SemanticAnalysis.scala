@@ -111,8 +111,8 @@ object CanInJsonQueryError:
         def convert(x: JsonOnError.EmptyArray.type): Option[IrJsonQueryErrorBehavior] =
             Some(IrJsonQueryErrorBehavior.EmptyArray)
 
-    given default: CanInJsonQueryError[JsonOnError.Default] with
-        def convert(x: JsonOnError.Default): Option[IrJsonQueryErrorBehavior] =
+    given default[V]: CanInJsonQueryError[JsonOnError.Default[V]] with
+        def convert(x: JsonOnError.Default[V]): Option[IrJsonQueryErrorBehavior] =
             Some(IrJsonQueryErrorBehavior.Default(x.expr))
 
     inline given fallback[E](using NotGiven[CanInJsonQueryError[E]]): CanInJsonQueryError[E] =
@@ -146,8 +146,8 @@ object CanInJsonQueryEmpty:
         def convert(x: JsonOnEmpty.EmptyArray.type): Option[IrJsonQueryEmptyBehavior] =
             Some(IrJsonQueryEmptyBehavior.EmptyArray)
 
-    given default: CanInJsonQueryEmpty[JsonOnEmpty.Default] with
-        def convert(x: JsonOnEmpty.Default): Option[IrJsonQueryEmptyBehavior] =
+    given default[V]: CanInJsonQueryEmpty[JsonOnEmpty.Default[V]] with
+        def convert(x: JsonOnEmpty.Default[V]): Option[IrJsonQueryEmptyBehavior] =
             Some(IrJsonQueryEmptyBehavior.Default(x.expr))
 
     inline given fallback[E](using NotGiven[CanInJsonQueryEmpty[E]]): CanInJsonQueryEmpty[E] =
@@ -155,56 +155,66 @@ object CanInJsonQueryEmpty:
 
 /**
  * Converts a unified `ON ERROR` behavior to the `JSON_VALUE` IR
- * behavior, rejecting variants that `JSON_VALUE` does not accept.
+ * behavior, rejecting variants that `JSON_VALUE` does not accept. `T` is
+ * the result type of the enclosing `jsonValue`; a `defaultOnError` value
+ * must have exactly that type.
  */
-trait CanInJsonValueError[E]:
+trait CanInJsonValueError[T, E]:
     def convert(x: E): Option[IrJsonValueErrorBehavior]
 
 object CanInJsonValueError:
-    given unset: CanInJsonValueError[JsonOnError.Unset.type] with
+    given unset[T]: CanInJsonValueError[T, JsonOnError.Unset.type] with
         def convert(x: JsonOnError.Unset.type): Option[IrJsonValueErrorBehavior] =
             None
 
-    given errorCase: CanInJsonValueError[JsonOnError.Error.type] with
+    given errorCase[T]: CanInJsonValueError[T, JsonOnError.Error.type] with
         def convert(x: JsonOnError.Error.type): Option[IrJsonValueErrorBehavior] =
             Some(IrJsonValueErrorBehavior.Error)
 
-    given nullCase: CanInJsonValueError[JsonOnError.Null.type] with
+    given nullCase[T]: CanInJsonValueError[T, JsonOnError.Null.type] with
         def convert(x: JsonOnError.Null.type): Option[IrJsonValueErrorBehavior] =
             Some(IrJsonValueErrorBehavior.Null)
 
-    given default: CanInJsonValueError[JsonOnError.Default] with
-        def convert(x: JsonOnError.Default): Option[IrJsonValueErrorBehavior] =
+    given default[T, V](using eq: V =:= T): CanInJsonValueError[T, JsonOnError.Default[V]] with
+        def convert(x: JsonOnError.Default[V]): Option[IrJsonValueErrorBehavior] =
             Some(IrJsonValueErrorBehavior.Default(x.expr))
 
-    inline given fallback[E](using NotGiven[CanInJsonValueError[E]]): CanInJsonValueError[E] =
+    inline given defaultMismatch[T, V](using NotGiven[V =:= T]): CanInJsonValueError[T, JsonOnError.Default[V]] =
+        error("The defaultOnError value must have the same type as the jsonValue result.")
+
+    inline given fallback[T, E](using NotGiven[CanInJsonValueError[T, E]]): CanInJsonValueError[T, E] =
         error("The jsonValue onError clause accepts errorOnError, nullOnError, or defaultOnError.")
 
 /**
  * Converts a unified `ON EMPTY` behavior to the `JSON_VALUE` IR
- * behavior, rejecting variants that `JSON_VALUE` does not accept.
+ * behavior, rejecting variants that `JSON_VALUE` does not accept. `T` is
+ * the result type of the enclosing `jsonValue`; a `defaultOnEmpty` value
+ * must have exactly that type.
  */
-trait CanInJsonValueEmpty[E]:
+trait CanInJsonValueEmpty[T, E]:
     def convert(x: E): Option[IrJsonValueEmptyBehavior]
 
 object CanInJsonValueEmpty:
-    given unset: CanInJsonValueEmpty[JsonOnEmpty.Unset.type] with
+    given unset[T]: CanInJsonValueEmpty[T, JsonOnEmpty.Unset.type] with
         def convert(x: JsonOnEmpty.Unset.type): Option[IrJsonValueEmptyBehavior] =
             None
 
-    given errorCase: CanInJsonValueEmpty[JsonOnEmpty.Error.type] with
+    given errorCase[T]: CanInJsonValueEmpty[T, JsonOnEmpty.Error.type] with
         def convert(x: JsonOnEmpty.Error.type): Option[IrJsonValueEmptyBehavior] =
             Some(IrJsonValueEmptyBehavior.Error)
 
-    given nullCase: CanInJsonValueEmpty[JsonOnEmpty.Null.type] with
+    given nullCase[T]: CanInJsonValueEmpty[T, JsonOnEmpty.Null.type] with
         def convert(x: JsonOnEmpty.Null.type): Option[IrJsonValueEmptyBehavior] =
             Some(IrJsonValueEmptyBehavior.Null)
 
-    given default: CanInJsonValueEmpty[JsonOnEmpty.Default] with
-        def convert(x: JsonOnEmpty.Default): Option[IrJsonValueEmptyBehavior] =
+    given default[T, V](using eq: V =:= T): CanInJsonValueEmpty[T, JsonOnEmpty.Default[V]] with
+        def convert(x: JsonOnEmpty.Default[V]): Option[IrJsonValueEmptyBehavior] =
             Some(IrJsonValueEmptyBehavior.Default(x.expr))
 
-    inline given fallback[E](using NotGiven[CanInJsonValueEmpty[E]]): CanInJsonValueEmpty[E] =
+    inline given defaultMismatch[T, V](using NotGiven[V =:= T]): CanInJsonValueEmpty[T, JsonOnEmpty.Default[V]] =
+        error("The defaultOnEmpty value must have the same type as the jsonValue result.")
+
+    inline given fallback[T, E](using NotGiven[CanInJsonValueEmpty[T, E]]): CanInJsonValueEmpty[T, E] =
         error("The jsonValue onEmpty clause accepts errorOnEmpty, nullOnEmpty, or defaultOnEmpty.")
 
 /**

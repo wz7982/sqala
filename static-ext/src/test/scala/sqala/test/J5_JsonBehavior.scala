@@ -42,10 +42,10 @@ class J5_JsonBehavior extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(Doc).map(d => jsonValue(d.meta, "$.a", onEmpty = defaultOnEmpty(0)))),
+            sql(from(Doc).map(d => jsonValue[Int](d.meta, "$.a", onEmpty = defaultOnEmpty(0)))),
             lines(
                 "SELECT",
-                """    JSON_VALUE("t1"."meta", '$.a' DEFAULT 0 ON EMPTY) AS "c1"""",
+                """    JSON_VALUE("t1"."meta", '$.a' RETURNING INTEGER DEFAULT 0 ON EMPTY) AS "c1"""",
                 "FROM",
                 """    "doc" AS "t1""""
             )
@@ -71,10 +71,10 @@ class J5_JsonBehavior extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(Doc).map(d => jsonValue(d.meta, "$.a", onError = defaultOnError(0)))),
+            sql(from(Doc).map(d => jsonValue[Int](d.meta, "$.a", onError = defaultOnError(0)))),
             lines(
                 "SELECT",
-                """    JSON_VALUE("t1"."meta", '$.a' DEFAULT 0 ON ERROR) AS "c1"""",
+                """    JSON_VALUE("t1"."meta", '$.a' RETURNING INTEGER DEFAULT 0 ON ERROR) AS "c1"""",
                 "FROM",
                 """    "doc" AS "t1""""
             )
@@ -361,10 +361,10 @@ class J5_JsonBehavior extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(Doc).groupBy(d => d.id).map((_, d) => jsonArrayAgg(d.body, onNull = absentOnNull))),
+            sql(from(Doc).groupBy(d => d.id).map((_, d) => jsonArrayAgg(d.body, d.id.desc, absentOnNull))),
             lines(
                 "SELECT",
-                """    JSON_ARRAYAGG("t1"."body" ABSENT ON NULL) AS "c1"""",
+                """    JSON_ARRAYAGG("t1"."body" ORDER BY "t1"."id" DESC ABSENT ON NULL) AS "c1"""",
                 "FROM",
                 """    "doc" AS "t1"""",
                 "GROUP BY",
@@ -416,4 +416,32 @@ class J5_JsonBehavior extends munit.FunSuite:
         assert(
             compileErrors("""from(Doc).map(d => jsonValue(d.meta, "$.a", onError = defaultOnError(d.id)))""")
                 .contains("The defaultOnEmpty and defaultOnError clauses accept only a value expression.")
+        )
+
+    test("jsonArrayAgg sortBy prints an order by clause"):
+        assertEquals(
+            sql(from(Doc).groupBy(d => d.id).map((_, d) => jsonArrayAgg(d.body, d.id.asc))),
+            lines(
+                "SELECT",
+                """    JSON_ARRAYAGG("t1"."body" ORDER BY "t1"."id" ASC) AS "c1"""",
+                "FROM",
+                """    "doc" AS "t1"""",
+                "GROUP BY",
+                """    "t1"."id""""
+            )
+        )
+        assertEquals(compileErrors("""from(Doc).groupBy(d => d.id).map((_, d) => jsonArrayAgg(d.body, d.id.desc))"""), "")
+        assert(compileErrors("""from(Doc).groupBy(d => d.id).map((_, d) => jsonArrayAgg(d.body, count()))""").nonEmpty)
+
+    test("jsonValue default clause must match the result type"):
+        assert(compileErrors("""from(Doc).map(d => jsonValue[Int](d.meta, "$.a", onEmpty = defaultOnEmpty(0)))""").isEmpty)
+        assert(compileErrors("""from(Doc).map(d => jsonValue[Int](d.meta, "$.a", onError = defaultOnError(0)))""").isEmpty)
+        assert(compileErrors("""from(Doc).map(d => jsonValue(d.meta, "$.a", onEmpty = defaultOnEmpty("x")))""").isEmpty)
+        assert(
+            compileErrors("""from(Doc).map(d => jsonValue[Int](d.meta, "$.a", onEmpty = defaultOnEmpty("x")))""")
+                .contains("The defaultOnEmpty value must have the same type as the jsonValue result.")
+        )
+        assert(
+            compileErrors("""from(Doc).map(d => jsonValue(d.meta, "$.a", onError = defaultOnError(0)))""")
+                .contains("The defaultOnError value must have the same type as the jsonValue result.")
         )
