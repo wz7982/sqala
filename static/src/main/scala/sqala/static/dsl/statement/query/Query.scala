@@ -43,9 +43,9 @@ abstract class Query[T, OKS <: Tuple, L <: Int, S <: QuerySize](
     def union[R, ROKS <: Tuple, RS <: QuerySize](unionQuery: QueryContext[L - 1] ?=> Query[R, ROKS, L, RS])(using
         u: Union[T, R, L],
         c: CombineKindTuple[OKS, ROKS]
-    ): SetQuery[u.R, c.R, L, ManyRows] =
+    ): PlainSetQuery[u.R, c.R, L, ManyRows] =
         given QueryContext[L - 1] = QueryContext()
-        SetQuery(
+        PlainSetQuery(
             u.unionQueryItems(params, 1),
             IrQuery.Set(
                 tree,
@@ -67,9 +67,9 @@ abstract class Query[T, OKS <: Tuple, L <: Int, S <: QuerySize](
     def unionAll[R, ROKS <: Tuple, RS <: QuerySize](unionQuery: QueryContext[L - 1] ?=> Query[R, ROKS, L, RS])(using
         u: Union[T, R, L],
         c: CombineKindTuple[OKS, ROKS]
-    ): SetQuery[u.R, c.R, L, ManyRows] =
+    ): PlainSetQuery[u.R, c.R, L, ManyRows] =
         given QueryContext[L - 1] = QueryContext()
-        SetQuery(
+        PlainSetQuery(
             u.unionQueryItems(params, 1),
             IrQuery.Set(
                 tree,
@@ -91,9 +91,9 @@ abstract class Query[T, OKS <: Tuple, L <: Int, S <: QuerySize](
     def except[R, ROKS <: Tuple, RS <: QuerySize](unionQuery: QueryContext[L - 1] ?=> Query[R, ROKS, L, RS])(using
         u: Union[T, R, L],
         c: CombineKindTuple[OKS, ROKS]
-    ): SetQuery[u.R, c.R, L, ManyRows] =
+    ): PlainSetQuery[u.R, c.R, L, ManyRows] =
         given QueryContext[L - 1] = QueryContext()
-        SetQuery(
+        PlainSetQuery(
             u.unionQueryItems(params, 1),
             IrQuery.Set(
                 tree,
@@ -115,9 +115,9 @@ abstract class Query[T, OKS <: Tuple, L <: Int, S <: QuerySize](
     def exceptAll[R, ROKS <: Tuple, RS <: QuerySize](unionQuery: QueryContext[L - 1] ?=> Query[R, ROKS, L, RS])(using
         u: Union[T, R, L],
         c: CombineKindTuple[OKS, ROKS]
-    ): SetQuery[u.R, c.R, L, ManyRows] =
+    ): PlainSetQuery[u.R, c.R, L, ManyRows] =
         given QueryContext[L - 1] = QueryContext()
-        SetQuery(
+        PlainSetQuery(
             u.unionQueryItems(params, 1),
             IrQuery.Set(
                 tree,
@@ -139,9 +139,9 @@ abstract class Query[T, OKS <: Tuple, L <: Int, S <: QuerySize](
     def intersect[R, ROKS <: Tuple, RS <: QuerySize](unionQuery: QueryContext[L - 1] ?=> Query[R, ROKS, L, RS])(using
         u: Union[T, R, L],
         c: CombineKindTuple[OKS, ROKS]
-    ): SetQuery[u.R, c.R, L, ManyRows] =
+    ): PlainSetQuery[u.R, c.R, L, ManyRows] =
         given QueryContext[L - 1] = QueryContext()
-        SetQuery(
+        PlainSetQuery(
             u.unionQueryItems(params, 1),
             IrQuery.Set(
                 tree,
@@ -163,9 +163,9 @@ abstract class Query[T, OKS <: Tuple, L <: Int, S <: QuerySize](
     def intersectAll[R, ROKS <: Tuple, RS <: QuerySize](unionQuery: QueryContext[L - 1] ?=> Query[R, ROKS, L, RS])(using
         u: Union[T, R, L],
         c: CombineKindTuple[OKS, ROKS]
-    ): SetQuery[u.R, c.R, L, ManyRows] =
+    ): PlainSetQuery[u.R, c.R, L, ManyRows] =
         given QueryContext[L - 1] = QueryContext()
-        SetQuery(
+        PlainSetQuery(
             u.unionQueryItems(params, 1),
             IrQuery.Set(
                 tree,

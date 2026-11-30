@@ -179,14 +179,14 @@ final class ConnectBy[T, C, OKS <: Tuple, L <: Int](
         i: CanInMap[a.KS, e.R, L],
         c: CombineKindTuple[OKS, e.R],
         an: AggNotNested[a.KS]
-    ): WithQuery[a.R, C, a.KS, c.R, L, i.R] =
+    ): PlainWithQuery[a.R, C, a.KS, c.R, L, i.R] =
         val level: Expr[Int, Column[L]] = Expr(IrExpr.Column(Some(finalCte), seedTree.select.toList.last.alias))
         val mapped = f(cteRow, level)
         val selectItems = a.asSelectItems(mapped, 1)
         val unionTree = IrQuery.Set(seedTree, SqlSetOperator.Union(Some(SqlQuantifier.All)), stepTree, Nil, None)
         val columns = seedTree.select.map(_.alias).toList
         val finalSelect: IrQuery.Select = IrQuery.Select(None, selectItems, Some(finalCte), None, None, None, Nil, None, None)
-        WithQuery(a.transform(mapped), cteRow, level, NonEmptyList(IrWithItem(columns, unionTree), Nil), true, finalSelect)
+        PlainWithQuery(a.transform(mapped), cteRow, level, NonEmptyList(IrWithItem(columns, unionTree), Nil), true, finalSelect)
 
 /**
  * A recursive `WITH RECURSIVE` query, produced by `connectBy`.
@@ -220,6 +220,19 @@ sealed class WithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySiz
             .orElse(Some(IrLimit(None, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.Only)))))
         WithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = limit))
 
+/**
+ * A recursive query before `sortBy`.
+ */
+final class PlainWithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySize](
+    override private[sqala] val params: M,
+    override private[sqala] val cteRow: T,
+    override private[sqala] val level: Expr[Int, Column[L]],
+    override private[sqala] val withItems: NonEmptyList[IrWithItem],
+    override private[sqala] val recursive: Boolean,
+    override private[sqala] val finalSelect: IrQuery.Select
+)(using
+    override private[sqala] val qc: QueryContext[L]
+) extends WithQuery[M, T, PKS, OKS, L, S](params, cteRow, level, withItems, recursive, finalSelect):
     /**
      * Adds an `ORDER BY` clause. The lambda receives the CTE row and
      * the `level` expression, so both projected and non-projected
@@ -235,9 +248,9 @@ sealed class WithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySiz
         e: ExcludeCurrentLevelColumn[a.KS, L],
         c: CombineKindTuple[OKS, e.R],
         an: AggNotNested[a.KS]
-    ): SortedWithQuery[M, T, PKS, c.R, L, a.R] =
+    ): PlainSortedWithQuery[M, T, PKS, c.R, L, a.R] =
         val sort = a.asSorts(f(cteRow, level))
-        SortedWithQuery(
+        PlainSortedWithQuery(
             params,
             cteRow,
             level,
@@ -247,9 +260,10 @@ sealed class WithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySiz
         )
 
 /**
- * A sorted recursive query after `sortBy`.
+ * A sorted recursive query, enabling `takeWithTies` in addition to
+ * all `Query` operations.
  */
-final class SortedWithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySize](
+sealed class SortedWithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySize](
     override private[sqala] val params: M,
     override private[sqala] val cteRow: T,
     override private[sqala] val level: Expr[Int, Column[L]],
@@ -277,14 +291,30 @@ final class SortedWithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: Que
             .orElse(Some(IrLimit(None, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.WithTies)))))
         WithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = limit))
 
-    override def sortBy[SS](f: QueryContext[L] ?=> (T, Expr[Int, Column[L]]) => SS)(using
+/**
+ * A sorted recursive query after `sortBy`.
+ */
+final class PlainSortedWithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySize](
+    override private[sqala] val params: M,
+    override private[sqala] val cteRow: T,
+    override private[sqala] val level: Expr[Int, Column[L]],
+    override private[sqala] val withItems: NonEmptyList[IrWithItem],
+    override private[sqala] val recursive: Boolean,
+    override private[sqala] val finalSelect: IrQuery.Select
+)(using
+    override private[sqala] val qc: QueryContext[L]
+) extends SortedWithQuery[M, T, PKS, OKS, L, S](params, cteRow, level, withItems, recursive, finalSelect):
+    /**
+     * Adds an `ORDER BY` clause. Multiple calls accumulate.
+     */
+    def sortBy[SS](f: QueryContext[L] ?=> (T, Expr[Int, Column[L]]) => SS)(using
         a: AsSort[SS, S, PKS, L],
         e: ExcludeCurrentLevelColumn[a.KS, L],
         c: CombineKindTuple[OKS, e.R],
         an: AggNotNested[a.KS]
-    ): SortedWithQuery[M, T, PKS, c.R, L, a.R] =
+    ): PlainSortedWithQuery[M, T, PKS, c.R, L, a.R] =
         val sort = a.asSorts(f(cteRow, level))
-        SortedWithQuery(
+        PlainSortedWithQuery(
             params,
             cteRow,
             level,

@@ -30,6 +30,15 @@ sealed class SetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
             .orElse(Some(IrLimit(None, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.Only)))))
         SetQuery(params, tree.copy(limit = limit))
 
+/**
+ * A set-operation query before `sortBy`.
+ */
+final class PlainSetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
+    override private[sqala] val params: T,
+    override private[sqala] val tree: IrQuery.Set
+)(using
+    override private[sqala] val qc: QueryContext[L]
+) extends SetQuery[T, OKS, L, S](params, tree):
     /**
      * Adds an `ORDER BY` clause. Sort expressions default to `ASC` unless
      * `.desc` or other ordering is specified.
@@ -40,17 +49,18 @@ sealed class SetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
      */
     def sortBy[SS](f: QueryContext[L] ?=> T => SS)(using
         a: AsSetSort[SS, L]
-    ): SortedSetQuery[T, OKS, L, S] =
+    ): PlainSortedSetQuery[T, OKS, L, S] =
         val sort = a.asSorts(f(params))
-        SortedSetQuery(
+        PlainSortedSetQuery(
             params,
             tree.copy(orderBy = tree.orderBy ++ sort.map(_.ordering))
         )
 
 /**
- * A sorted set-operation query after `sortBy`.
+ * A sorted set-operation query, enabling `takeWithTies` in addition to
+ * all `Query` operations.
  */
-final class SortedSetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
+sealed class SortedSetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
     override private[sqala] val params: T,
     override private[sqala] val tree: IrQuery.Set
 )(using
@@ -78,6 +88,15 @@ final class SortedSetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
             .orElse(Some(IrLimit(None, Some(IrFetch(expr, SqlFetchUnit.RowCount, SqlFetchMode.WithTies)))))
         SetQuery(params, tree.copy(limit = limit))
 
+/**
+ * A sorted set-operation query after `sortBy`.
+ */
+final class PlainSortedSetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
+    override private[sqala] val params: T,
+    override private[sqala] val tree: IrQuery.Set
+)(using
+    override private[sqala] val qc: QueryContext[L]
+) extends SortedSetQuery[T, OKS, L, S](params, tree):
     /**
      * Adds an `ORDER BY` clause. Sort expressions default to `ASC` unless
      * `.desc` or other ordering is specified. Multiple calls accumulate.
@@ -86,11 +105,11 @@ final class SortedSetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
      * q1.union(q2).sortBy(c => c.name).sortBy(c => c.id.desc)
      * }}}
      */
-    override def sortBy[SS](f: QueryContext[L] ?=> T => SS)(using
+    def sortBy[SS](f: QueryContext[L] ?=> T => SS)(using
         a: AsSetSort[SS, L]
-    ): SortedSetQuery[T, OKS, L, S] =
+    ): PlainSortedSetQuery[T, OKS, L, S] =
         val sort = a.asSorts(f(params))
-        SortedSetQuery(
+        PlainSortedSetQuery(
             params,
             tree.copy(orderBy = tree.orderBy ++ sort.map(_.ordering))
         )
