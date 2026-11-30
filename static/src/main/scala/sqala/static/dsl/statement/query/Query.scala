@@ -1,5 +1,7 @@
 package sqala.static.dsl.statement.query
 
+import sqala.ast.expr.SqlExpr
+import sqala.ast.limit.{SqlFetchMode, SqlFetchUnit}
 import sqala.ast.quantifier.SqlQuantifier
 import sqala.ast.statement.*
 import sqala.ir.*
@@ -196,62 +198,61 @@ abstract class Query[T, OKS <: Tuple, L <: Int, S <: QuerySize](
         s: TakeSize[n.type, S]
     ): Query[T, OKS, L, s.R]
 
-     /**
+    /**
      * Wraps the query as a `COUNT(*)` subquery, removing any existing
      * `LIMIT` and `ORDER BY` to produce a valid scalar subquery.
      */
     private[sqala] def size: Query[Expr[Long, Column[L]], EmptyTuple, L, OneRow] =
         val countExpr = count()
         val expr = Expr[Long, Column[L]](countExpr.expr)
-        tree match
-            case s@IrQuery.Select(p, _, _, _, None, _, _, _, _)
-                if p != Some(SqlQuantifier.Distinct)
-            =>
-                SelectQuery(
-                    expr,
-                    s.copy(
-                        select = NonEmptyList(IrSelectItem(expr.expr, "c1"), Nil),
-                        limit = None,
-                        orderBy = Nil
-                    )
-                )
-            case _ =>
-                def removeLimitAndOrderBy(tree: IrQuery): IrQuery =
-                    tree match
-                        case s: IrQuery.Select =>
-                            s.copy(limit = None, orderBy = Nil)
-                        case s: IrQuery.Set =>
-                            s.copy(limit = None, orderBy = Nil)
-                        case v: IrQuery.Values =>
-                            v.copy(limit = None, orderBy = Nil)
-                        case c: IrQuery.With =>
-                            c.copy(query = removeLimitAndOrderBy(c.query))
 
-                val outerQuery: IrQuery.Select = IrQuery.Select(
-                    None,
-                    NonEmptyList(IrSelectItem(expr.expr, "c1"), Nil),
-                    Some(
-                        IrTable.Subquery(
-                            false,
-                            removeLimitAndOrderBy(tree),
-                            Nil
-                        )
-                    ),
-                    None,
-                    None,
-                    None,
-                    Nil,
-                    None,
-                    None
+        def removeLimitAndOrderBy(tree: IrQuery): IrQuery =
+            tree match
+                case s: IrQuery.Select =>
+                    s.copy(limit = None, orderBy = Nil)
+                case s: IrQuery.Set =>
+                    s.copy(limit = None, orderBy = Nil)
+                case v: IrQuery.Values =>
+                    v.copy(limit = None, orderBy = Nil)
+                case c: IrQuery.With =>
+                    c.copy(query = removeLimitAndOrderBy(c.query))
+
+        val outerQuery: IrQuery.Select = IrQuery.Select(
+            None,
+            NonEmptyList(IrSelectItem(expr.expr, "c1"), Nil),
+            Some(
+                IrTable.Subquery(
+                    false,
+                    removeLimitAndOrderBy(tree),
+                    Nil
                 )
-                SelectQuery(expr, outerQuery)
+            ),
+            None,
+            None,
+            None,
+            Nil,
+            None,
+            None
+        )
+        SelectQuery(expr, outerQuery)
 
     /**
      * Wraps the query as an `EXISTS` subquery, producing a boolean
-     * expression.
+     * expression. For a `SELECT` query the inner projection is replaced
+     * with `1`, `ORDER BY` is dropped and `LIMIT 1` is added when absent,
+     * since existence depends only on whether any row is returned.
      */
     private[sqala] def exists: Query[Expr[Boolean, Column[L]], EmptyTuple, L, OneRow] =
-        val expr = Expr[Boolean, Column[L]](IrExpr.ExistsPredicate(tree))
+        val one = IrExpr.Native(SqlExpr.NumberLiteral(1))
+        val innerTree = tree match
+            case s: IrQuery.Select =>
+                s.copy(
+                    select = NonEmptyList(IrSelectItem(one, "c1"), Nil),
+                    orderBy = Nil,
+                    limit = s.limit.orElse(Some(IrLimit(None, Some(IrFetch(one, SqlFetchUnit.RowCount, SqlFetchMode.Only)))))
+                )
+            case _ => tree
+        val expr = Expr[Boolean, Column[L]](IrExpr.ExistsPredicate(innerTree))
         val outerQuery: IrQuery.Select = IrQuery.Select(
             None,
             NonEmptyList(IrSelectItem(expr.expr, "c1"), Nil),

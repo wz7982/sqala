@@ -80,6 +80,8 @@ abstract class J2_QueryBase extends munit.FunSuite:
         assertEquals(db.fetchCount(from(JUser).filter(u => u.age > 30)), 2L)
         assertEquals(db.fetchExists(from(JUser).filter(u => u.age > 40)), true)
         assertEquals(db.fetchExists(from(JUser).filter(u => u.age > 100)), false)
+        assertEquals(db.fetchCount(from(JUser).map(_ => count())), 1L)
+        assertEquals(db.fetchExists(from(JUser).map(u => u.id).take(0)), false)
 
     test("limit and offset slice the rows"):
         seedUsers()
