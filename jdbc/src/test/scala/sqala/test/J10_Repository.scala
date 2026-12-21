@@ -70,7 +70,7 @@ class J10_Repository_Parse extends munit.FunSuite:
     test("Or chains stay left associative"):
         assertEquals(
             sql(Repository.derived[JRepoUser, "fetchByAgeOrNameOrId"].query((1, "x", 2))).endsWith(
-                """("t1"."age" = 1 OR "t1"."name" = 'x') OR "t1"."id" = 2"""
+                """"t1"."age" = 1 OR "t1"."name" = 'x' OR "t1"."id" = 2"""
             ),
             true
         )
