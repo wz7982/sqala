@@ -552,7 +552,13 @@ trait StandardSqlPrinter:
      * as in `a IN (1, 2) = z`.
      */
     private def printOperand(child: SqlExpr, boundary: Int): Unit =
-        if child.precedence <= boundary then
+        val needBrackets =
+            if boundary == 0 then
+                child.precedence < 100
+            else
+                child.precedence <= boundary
+
+        if needBrackets then
             sqlBuilder.append("(")
             printExpr(child)
             sqlBuilder.append(")")
@@ -824,8 +830,9 @@ trait StandardSqlPrinter:
     def printBinaryExpr(expr: SqlExpr.Binary): Unit =
         def hasBracketsLeft(parent: SqlExpr.Binary, child: SqlExpr): Boolean =
             child.precedence < parent.operator.precedence ||
+            parent.operator.precedence == 0 && child.precedence < 100 ||
             child.precedence == parent.operator.precedence &&
-                parent.operator.precedence <= SqlBinaryOperator.Equal.precedence
+                parent.operator.precedence == SqlBinaryOperator.Equal.precedence
 
         if hasBracketsLeft(expr, expr.left) then
             sqlBuilder.append("(")
