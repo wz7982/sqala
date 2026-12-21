@@ -453,36 +453,57 @@ enum SqlGraphPathPrefix:
 enum SqlGraphSimplifiedDirection:
     /**
      * Left-pointing.
+     *
+     * Renders as `<-/ ... /-` as outer delimiters, or `<contents` as an
+     * override.
      */
     case Left
 
     /**
      * Undirected.
+     *
+     * Renders as `~/ ... /~` as outer delimiters, or `~contents` as an
+     * override.
      */
     case Undirected
 
     /**
      * Right-pointing.
+     *
+     * Renders as `-/ ... /->` as outer delimiters, or `contents>` as an
+     * override.
      */
     case Right
 
     /**
      * Left or undirected.
+     *
+     * Renders as `<~/ ... /~` as outer delimiters, or `<~contents` as an
+     * override.
      */
     case LeftOrUndirected
 
     /**
      * Undirected or right.
+     *
+     * Renders as `~/ ... /~>` as outer delimiters, or `~contents>` as an
+     * override.
      */
     case UndirectedOrRight
 
     /**
      * Left or right.
+     *
+     * Renders as `<-/ ... /->` as outer delimiters, or `<contents>` as an
+     * override.
      */
     case LeftOrRight
 
     /**
      * Any direction.
+     *
+     * Renders as `-/ ... /-` as outer delimiters, or `-contents` as an
+     * override.
      */
     case AnyDirection
 
