@@ -1203,8 +1203,8 @@ trait StandardSqlPrinter:
 
                 for n <- window.existingWindowName do
                     printIdent(n)
-                    if window.partitionBy.nonEmpty || window.orderBy.nonEmpty || window.frame.nonEmpty then
-                    sqlBuilder.append(" ")
+                    if window.partitionBy.nonEmpty || window.orderBy.nonEmpty || window.frame.nonEmpty
+                    then sqlBuilder.append(" ")
 
                 if window.partitionBy.nonEmpty then
                     sqlBuilder.append("PARTITION BY ")

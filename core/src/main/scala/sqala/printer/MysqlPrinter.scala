@@ -142,8 +142,8 @@ class MysqlPrinter(override val standardEscapeStrings: Boolean) extends Standard
 
             sqlBuilder.append(")")
 
-    override def printOrderingItem(orderBy: SqlOrderingItem): Unit =
-        orderBy match
+    override def printOrderingItem(item: SqlOrderingItem): Unit =
+        item match
             case SqlOrderingItem.Expr(expr, ordering, nullsOrdering) =>
                 def printOrdering(ordering: SqlOrdering): Unit =
                     ordering match
@@ -183,4 +183,4 @@ class MysqlPrinter(override val standardEscapeStrings: Boolean) extends Standard
                         sqlBuilder.append(" ")
                         printOrdering(order)
             case _ =>
-                super.printOrderingItem(orderBy)
+                super.printOrderingItem(item)

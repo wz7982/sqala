@@ -74,8 +74,8 @@ class SqlserverPrinter(override val standardEscapeStrings: Boolean) extends Stan
             )
             printExpr(func)
 
-    override def printOrderingItem(orderBy: SqlOrderingItem): Unit =
-        orderBy match
+    override def printOrderingItem(item: SqlOrderingItem): Unit =
+        item match
             case SqlOrderingItem.Expr(expr, ordering, nullsOrdering) =>
                 def printOrdering(ordering: SqlOrdering): Unit =
                     ordering match
@@ -112,4 +112,4 @@ class SqlserverPrinter(override val standardEscapeStrings: Boolean) extends Stan
                         sqlBuilder.append(" ")
                         printOrdering(order)
             case _ =>
-                super.printOrderingItem(orderBy)
+                super.printOrderingItem(item)
