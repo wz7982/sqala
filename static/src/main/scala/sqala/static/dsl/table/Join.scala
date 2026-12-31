@@ -1,177 +1,128 @@
 package sqala.static.dsl.table
 
-import sqala.ir.IrTable
 import sqala.metadata.SqlBoolean
-import sqala.static.dsl.*
+import sqala.static.dsl.statement.query.TableQuery
+import sqala.static.dsl.{CompileTimeOnlyError, ToOption}
 
-import scala.annotation.{implicitAmbiguous, implicitNotFound}
+import scala.NamedTuple.NamedTuple
+import scala.annotation.{compileTimeOnly, implicitAmbiguous, implicitNotFound}
 
 /**
- * Computes the combined row type of inner join.
+ * Normalizes a join operand row type into a tuple type.
  */
-@implicitAmbiguous("This value cannot be used as a join operand.")
-@implicitNotFound("This value cannot be used as a join operand.")
-trait Join[A, B]:
-    /**
-     * The combined row type.
-     */
-    type R
+private[sqala] trait JoinRowTuple[T]:
+    type R <: Tuple
 
-    /**
-     * Concatenates the row tuples.
-     */
-    def join(a: A, b: B): R
+private[sqala] object JoinRowTuple:
+    type Aux[T, O <: Tuple] = JoinRowTuple[T]:
+        type R = O
+
+    given namedTuple[N <: Tuple, V <: Tuple]: Aux[NamedTuple[N, V], Tuple1[NamedTuple[N, V]]] =
+        new JoinRowTuple[NamedTuple[N, V]]:
+            type R = Tuple1[NamedTuple[N, V]]
+
+    given tuple[T <: Tuple]: Aux[T, T] =
+        new JoinRowTuple[T]:
+            type R = T
+
+    given other[T]: Aux[T, Tuple1[T]] =
+        new JoinRowTuple[T]:
+            type R = Tuple1[T]
+
+/**
+ * Computes the combined row type of an inner or cross join.
+ */
+@implicitAmbiguous("Types ${A} and ${B} cannot be used as join operands.")
+@implicitNotFound("Types ${A} and ${B} cannot be used as join operands.")
+trait Join[A, B]:
+    type R
 
 object Join:
     type Aux[A, B, O] = Join[A, B]:
         type R = O
 
-    given join[A, B]: Aux[A, B, Tuple.Concat[WrapToTuple[A], WrapToTuple[B]]] =
+    given join[A, B](using
+        rowA: JoinRowTuple[A],
+        rowB: JoinRowTuple[B]
+    ): Aux[A, B, Tuple.Concat[rowA.R, rowB.R]] =
         new Join[A, B]:
-            type R = Tuple.Concat[WrapToTuple[A], WrapToTuple[B]]
-
-            def join(a: A, b: B): R =
-                wrapToTuple(a) ++ wrapToTuple(b)
+            type R = Tuple.Concat[rowA.R, rowB.R]
 
 /**
  * Computes the combined row type of a left outer join.
  * The right side is wrapped with `Option`.
  */
-@implicitAmbiguous("This value cannot be used as a join operand.")
-@implicitNotFound("This value cannot be used as a join operand.")
+@implicitAmbiguous("Types ${A} and ${B} cannot be used as join operands.")
+@implicitNotFound("Types ${A} and ${B} cannot be used as join operands.")
 trait LeftJoin[A, B]:
-    /**
-     * The combined row type.
-     */
     type R
-
-    /**
-     * Concatenates the row tuples, with the right side optionally null.
-     */
-    def join(a: A, b: B): R
 
 object LeftJoin:
     type Aux[A, B, O] = LeftJoin[A, B]:
         type R = O
 
     given join[A, B](using
-        to: ToOption[B]
-    ): Aux[A, B, Tuple.Concat[WrapToTuple[A], WrapToTuple[to.R]]] =
+        rightOption: ToOption[B],
+        rowA: JoinRowTuple[A],
+        rowB: JoinRowTuple[rightOption.R]
+    ): Aux[A, B, Tuple.Concat[rowA.R, rowB.R]] =
         new LeftJoin[A, B]:
-            type R = Tuple.Concat[WrapToTuple[A], WrapToTuple[to.R]]
-
-            def join(a: A, b: B): R =
-                wrapToTuple(a) ++ wrapToTuple(to.toOption(b))
+            type R = Tuple.Concat[rowA.R, rowB.R]
 
 /**
  * Computes the combined row type of a right outer join.
  * The left side is wrapped with `Option`.
  */
-@implicitAmbiguous("This value cannot be used as a join operand.")
-@implicitNotFound("This value cannot be used as a join operand.")
+@implicitAmbiguous("Types ${A} and ${B} cannot be used as join operands.")
+@implicitNotFound("Types ${A} and ${B} cannot be used as join operands.")
 trait RightJoin[A, B]:
-    /**
-     * The combined row type.
-     */
     type R
-
-    /**
-     * Concatenates the row tuples, with the left side optionally null.
-     */
-    def join(a: A, b: B): R
 
 object RightJoin:
     type Aux[A, B, O] = RightJoin[A, B]:
         type R = O
 
     given join[A, B](using
-        to: ToOption[A]
-    ): Aux[A, B, Tuple.Concat[WrapToTuple[to.R], WrapToTuple[B]]] =
+        leftOption: ToOption[A],
+        rowA: JoinRowTuple[leftOption.R],
+        rowB: JoinRowTuple[B]
+    ): Aux[A, B, Tuple.Concat[rowA.R, rowB.R]] =
         new RightJoin[A, B]:
-            type R = Tuple.Concat[WrapToTuple[to.R], WrapToTuple[B]]
-
-            def join(a: A, b: B): R =
-                wrapToTuple(to.toOption(a)) ++ wrapToTuple(b)
+            type R = Tuple.Concat[rowA.R, rowB.R]
 
 /**
  * Computes the combined row type of a full outer join.
  * Both sides are wrapped with `Option`.
  */
-@implicitAmbiguous("This value cannot be used as a join operand.")
-@implicitNotFound("This value cannot be used as a join operand.")
+@implicitAmbiguous("Types ${A} and ${B} cannot be used as join operands.")
+@implicitNotFound("Types ${A} and ${B} cannot be used as join operands.")
 trait FullJoin[A, B]:
-    /**
-     * The combined row type.
-     */
     type R
-
-    /**
-     * Concatenates the row tuples, with both sides optionally null.
-     */
-    def join(a: A, b: B): R
 
 object FullJoin:
     type Aux[A, B, O] = FullJoin[A, B]:
         type R = O
 
     given join[A, B](using
-        toa: ToOption[A],
-        tob: ToOption[B]
-    ): Aux[A, B, Tuple.Concat[WrapToTuple[toa.R], WrapToTuple[tob.R]]] =
+        leftOption: ToOption[A],
+        rightOption: ToOption[B],
+        rowA: JoinRowTuple[leftOption.R],
+        rowB: JoinRowTuple[rightOption.R]
+    ): Aux[A, B, Tuple.Concat[rowA.R, rowB.R]] =
         new FullJoin[A, B]:
-            type R = Tuple.Concat[WrapToTuple[toa.R], WrapToTuple[tob.R]]
-
-            def join(a: A, b: B): R =
-                wrapToTuple(toa.toOption(a)) ++ wrapToTuple(tob.toOption(b))
+            type R = Tuple.Concat[rowA.R, rowB.R]
 
 /**
- * A join table source produced by calling `on` on a `JoinPart`.
+ * Type-level intermediate join source before its `ON` condition is supplied.
  */
-final class FromJoin[T, OKS <: Tuple, L <: Int](
-    private[sqala] val params: T,
-    private[sqala] val table: IrTable.Join
-) extends AnyTable
-
-/**
- * An intermediate join before the condition is specified. Created by
- * `join`, `leftJoin`, etc., and converted to `FromJoin` via `on`.
- */
-final class JoinPart[T, OKS <: Tuple, L <: Int](
-    private[sqala] val params: T,
-    private[sqala] val table: IrTable.Join
-):
+final class JoinPart[T]:
     /**
-     * Specifies the join condition. Maps to SQL `ON`. The condition
-     * must be a valid filter expression — aggregate functions, window
-     * functions, and other expressions not allowed in `ON` are rejected
-     * at compile time.
+     * Specifies the join condition.
      *
      * {{{
-     * // Two-table join
-     * from(Channel.join(Post).on((c, p) => c.id === p.channelId))
-     *
-     * // Multi-table join
-     * from(
-     *     Channel
-     *     .join(Post).on((c, p) => c.id === p.channelId)
-     *     .join(Comment).on((_, p, ct) => p.id === ct.postId)
-     * )
-     *
-     * // Unconditional join
-     * from(Channel.join(Post).on((_, _) => true))
+     * from[Post].join[Comment].on((p, c) => p.id == c.postId)
      * }}}
      */
-    def on[F](f: T => F)(using
-        qc: QueryContext[L],
-        a: AsExpr[F, L],
-        ba: ValidateArgType[SqlBoolean, a.R, "boolean"],
-        kt: KindToTuple[a.K],
-        ci: CanInSimpleClause[kt.R, "on"],
-        e: ExcludeCurrentLevelColumn[kt.R, L],
-        c: CombineKindTuple[OKS, e.R]
-    ): FromJoin[T, c.R, L] =
-        val cond = a.asExpr(f(params))
-        FromJoin(
-            params,
-            table.copy(on = Some(cond.expr))
-        )
+    @compileTimeOnly("Method `on` can only be used at compile time.")
+    def on[F: SqlBoolean](f: T => F): TableQuery[T] =
+        throw new CompileTimeOnlyError("on")

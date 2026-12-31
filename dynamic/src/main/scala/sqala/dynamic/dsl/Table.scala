@@ -97,18 +97,6 @@ sealed trait AnyTable:
         JoinTable(this, SqlJoinType.Right, table, None)
 
     /**
-     * Lateral right outer join with a derived table, which may reference
-     * columns from this table. Follow with `on`. Maps to
-     * `RIGHT JOIN LATERAL (query) ON condition`.
-     *
-     * {{{
-     * table("user").rightJoinLateral(table(select(column("id").as("id"))).as("p"))
-     * }}}
-     */
-    def rightJoinLateral(table: SubqueryTable): JoinTable =
-        JoinTable(this, SqlJoinType.Right, SubqueryTable(table.query, table.alias, true), None)
-
-    /**
      * Full outer joins with another table. Follow with `on`. Maps to
      * `FULL JOIN table ON condition`.
      *
@@ -118,18 +106,6 @@ sealed trait AnyTable:
      */
     def fullJoin(table: AnyTable): JoinTable =
         JoinTable(this, SqlJoinType.Full, table, None)
-
-    /**
-     * Lateral full outer join with a derived table, which may reference
-     * columns from this table. Follow with `on`. Maps to
-     * `FULL JOIN LATERAL (query) ON condition`.
-     *
-     * {{{
-     * table("user").fullJoinLateral(table(select(column("id").as("id"))).as("p"))
-     * }}}
-     */
-    def fullJoinLateral(table: SubqueryTable): JoinTable =
-        JoinTable(this, SqlJoinType.Full, SubqueryTable(table.query, table.alias, true), None)
 
     /**
      * Converts this table source into its AST node:

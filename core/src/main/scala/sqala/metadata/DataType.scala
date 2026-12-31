@@ -8,9 +8,9 @@ import scala.annotation.{implicitAmbiguous, implicitNotFound}
 /**
  * Marker trait that constrains an expression type to numeric types.
  */
-@implicitAmbiguous("This value cannot be converted to SQL numeric.")
-@implicitNotFound("This value cannot be converted to SQL numeric.")
-trait SqlNumber[T]
+@implicitAmbiguous("Type ${T} cannot be converted to SQL numeric.")
+@implicitNotFound("Type ${T} cannot be converted to SQL numeric.")
+trait SqlNumber[-T]
 
 object SqlNumber:
     given int: SqlNumber[Int]()
@@ -28,9 +28,9 @@ object SqlNumber:
 /**
  * Marker trait that constrains an expression type to date types.
  */
-@implicitAmbiguous("This value cannot be converted to SQL date.")
-@implicitNotFound("This value cannot be converted to SQL date.")
-trait SqlDate[T]
+@implicitAmbiguous("Type ${T} cannot be converted to SQL date.")
+@implicitNotFound("Type ${T} cannot be converted to SQL date.")
+trait SqlDate[-T]
 
 object SqlDate:
     given localDate: SqlDate[LocalDate]()
@@ -40,9 +40,9 @@ object SqlDate:
 /**
  * Marker trait that constrains an expression type to date-time types.
  */
-@implicitAmbiguous("This value cannot be converted to SQL timestamp.")
-@implicitNotFound("This value cannot be converted to SQL timestamp.")
-trait SqlDateTime[T]
+@implicitAmbiguous("Type ${T} cannot be converted to SQL timestamp.")
+@implicitNotFound("Type ${T} cannot be converted to SQL timestamp.")
+trait SqlDateTime[-T]
 
 object SqlDateTime:
     given localDateTime: SqlDateTime[LocalDateTime]()
@@ -54,9 +54,9 @@ object SqlDateTime:
 /**
  * Marker trait that constrains an expression type to time types.
  */
-@implicitAmbiguous("This value cannot be converted to SQL time.")
-@implicitNotFound("This value cannot be converted to SQL time.")
-trait SqlTime[T]
+@implicitAmbiguous("Type ${T} cannot be converted to SQL time.")
+@implicitNotFound("Type ${T} cannot be converted to SQL time.")
+trait SqlTime[-T]
 
 object SqlTime:
     given localTime: SqlTime[LocalTime]()
@@ -68,9 +68,9 @@ object SqlTime:
 /**
  * Marker trait that constrains an expression type to `String`.
  */
-@implicitAmbiguous("This value cannot be converted to SQL string.")
-@implicitNotFound("This value cannot be converted to SQL string.")
-trait SqlString[T]
+@implicitAmbiguous("Type ${T} cannot be converted to SQL string.")
+@implicitNotFound("Type ${T} cannot be converted to SQL string.")
+trait SqlString[-T]
 
 object SqlString:
     given string: SqlString[String]()
@@ -80,9 +80,9 @@ object SqlString:
 /**
  * Marker trait that constrains an expression type to `Boolean`.
  */
-@implicitAmbiguous("This value cannot be converted to SQL boolean.")
-@implicitNotFound("This value cannot be converted to SQL boolean.")
-trait SqlBoolean[T]
+@implicitAmbiguous("Type ${T} cannot be converted to SQL boolean.")
+@implicitNotFound("Type ${T} cannot be converted to SQL boolean.")
+trait SqlBoolean[-T]
 
 object SqlBoolean:
     given boolean: SqlBoolean[Boolean]()
@@ -92,9 +92,9 @@ object SqlBoolean:
 /**
  * Marker trait that constrains an expression type to `Json`.
  */
-@implicitAmbiguous("This value cannot be converted to SQL JSON.")
-@implicitNotFound("This value cannot be converted to SQL JSON.")
-trait SqlJson[T]
+@implicitAmbiguous("Type ${T} cannot be converted to SQL JSON.")
+@implicitNotFound("Type ${T} cannot be converted to SQL JSON.")
+trait SqlJson[-T]
 
 object SqlJson:
     given json: SqlJson[Json]()
@@ -104,9 +104,9 @@ object SqlJson:
 /**
  * Marker trait that constrains an expression type to spatial geometry types.
  */
-@implicitAmbiguous("This value cannot be converted to SQL geometry.")
-@implicitNotFound("This value cannot be converted to SQL geometry.")
-trait SqlGeometry[T]
+@implicitAmbiguous("Type ${T} cannot be converted to SQL geometry.")
+@implicitNotFound("Type ${T} cannot be converted to SQL geometry.")
+trait SqlGeometry[-T]
 
 object SqlGeometry:
     given geometry: SqlGeometry[Geometry]()
@@ -130,9 +130,9 @@ object SqlGeometry:
 /**
  * Marker trait that constrains an expression type to `Interval`.
  */
-@implicitAmbiguous("This value cannot be converted to SQL interval.")
-@implicitNotFound("This value cannot be converted to SQL interval.")
-trait SqlInterval[T]
+@implicitAmbiguous("Type ${T} cannot be converted to SQL interval.")
+@implicitNotFound("Type ${T} cannot be converted to SQL interval.")
+trait SqlInterval[-T]
 
 object SqlInterval:
     given interval: SqlInterval[Interval]()

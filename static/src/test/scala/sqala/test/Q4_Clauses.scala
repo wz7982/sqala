@@ -1,6 +1,8 @@
 package sqala.test
 
+import sqala.static.compiler.*
 import sqala.static.dsl.*
+import sqala.static.dsl.given
 
 /**
  * Ordering, paging, distinct, having and the membership predicates.
@@ -10,7 +12,7 @@ class Q4_Clauses extends munit.FunSuite:
 
     test("ordering modifiers print direction and nulls placement"):
         assertEquals(
-            sql(from(User).map(u => u.age).sortBy(u => (u.age.ascNullsFirst, u.name.descNullsLast))),
+            sql(QueryCompiler.compile(from[User].sortBy(u => (u.age.ascNullsFirst, u.name.descNullsLast)).map(u => u.age))),
             lines(
                 "SELECT",
                 """    "t1"."age" AS "c1"""",
@@ -24,7 +26,7 @@ class Q4_Clauses extends munit.FunSuite:
 
     test("take and drop combine into one limit offset clause"):
         assertEquals(
-            sql(from(User).map(u => u.id).sortBy(u => u.id).take(10).drop(5)),
+            sql(QueryCompiler.compile(from[User].sortBy(u => u.id).map(u => u.id).take(10).drop(5))),
             lines(
                 "SELECT",
                 """    "t1"."id" AS "c1"""",
@@ -38,7 +40,7 @@ class Q4_Clauses extends munit.FunSuite:
 
     test("drop alone prints only an offset"):
         assertEquals(
-            sql(from(User).map(u => u.id).drop(5)),
+            sql(QueryCompiler.compile(from[User].map(u => u.id).drop(5))),
             lines(
                 "SELECT",
                 """    "t1"."id" AS "c1"""",
@@ -50,7 +52,7 @@ class Q4_Clauses extends munit.FunSuite:
 
     test("mapDistinct applies to the whole projection list"):
         assertEquals(
-            sql(from(User).mapDistinct(u => u.name)),
+            sql(QueryCompiler.compile(from[User].mapDistinct(u => u.name))),
             lines(
                 "SELECT DISTINCT",
                 """    "t1"."name" AS "c1"""",
@@ -59,7 +61,7 @@ class Q4_Clauses extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(User).mapDistinct(u => (u.name, u.age))),
+            sql(QueryCompiler.compile(from[User].mapDistinct(u => (u.name, u.age)))),
             lines(
                 "SELECT DISTINCT",
                 """    "t1"."name" AS "c1",""",
@@ -71,7 +73,7 @@ class Q4_Clauses extends munit.FunSuite:
 
     test("having follows group by"):
         assertEquals(
-            sql(from(User).groupBy(u => u.age).having((_, _) => count() > 1).map((g, _) => (g, count()))),
+            sql(QueryCompiler.compile(from[User].groupBy(u => u.age).having(u => count() > 1).map(u => ((u.age), count())))),
             lines(
                 "SELECT",
                 """    "t1"."age" AS "c1",""",
@@ -87,7 +89,7 @@ class Q4_Clauses extends munit.FunSuite:
 
     test("in accepts a list, a tuple list and a subquery"):
         assertEquals(
-            sql(from(User).filter(u => u.id.in(List(1, 2, 3))).map(u => u.name)),
+            sql(QueryCompiler.compile(from[User].filter(u => u.id.in(List(1, 2, 3))).map(u => u.name))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1"""",
@@ -98,7 +100,7 @@ class Q4_Clauses extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(User).filter(u => (u.id, u.name).in(List((1, "x"), (2, "y")))).map(u => u.name)),
+            sql(QueryCompiler.compile(from[User].filter(u => (u.id, u.name).in(((1, "x"), (2, "y")))).map(u => u.name))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1"""",
@@ -109,7 +111,7 @@ class Q4_Clauses extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(User).filter(u => u.id.in(from(Post).map(p => p.userId))).map(u => u.name)),
+            sql(QueryCompiler.compile(from[User].filter(u => u.id.in(from[Post].map(p => p.userId))).map(u => u.name))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1"""",
@@ -126,16 +128,16 @@ class Q4_Clauses extends munit.FunSuite:
         )
 
     test("sortBy before map rejects aggregate functions"):
-        assertEquals(compileErrors("from(User).sortBy(u => u.id)"), "")
-        assert(compileErrors("from(User).sortBy(u => count(u.id))").nonEmpty)
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].sortBy(u => u.id))"), "")
+        assert(compileErrors("QueryCompiler.compile(from[User].sortBy(u => count(u.id)))").nonEmpty)
 
     test("set query sortBy accepts only current-level columns"):
-        assertEquals(compileErrors("from(User).map(u => u.id).union(from(Post).map(p => p.userId)).sortBy(x => x)"), "")
-        assert(compileErrors("from(User).map(u => u.id).union(from(Post).map(p => p.userId)).sortBy(x => count(x))").nonEmpty)
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].map(u => u.id).union(from[Post].map(p => p.userId)).sortBy(x => x))"), "")
+        assert(compileErrors("QueryCompiler.compile(from[User].map(u => u.id).union(from[Post].map(p => p.userId)).sortBy(x => count(x)))").nonEmpty)
 
     test("exists correlates the subquery with the outer table"):
         assertEquals(
-            sql(from(User).filter(u => exists(from(Post).filter(p => p.userId === u.id).map(p => p.id))).map(u => u.name)),
+            sql(QueryCompiler.compile(from[User].filter(u => exists(from[Post].filter(p => p.userId === u.id).map(p => p.id))).map(u => u.name))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1"""",

@@ -1,6 +1,8 @@
 package sqala.test
 
+import sqala.static.compiler.*
 import sqala.static.dsl.*
+import sqala.static.dsl.given
 
 /**
  * Set operations. Each operand is parenthesised, and a chained operation
@@ -11,7 +13,7 @@ class Q3_SetOperation extends munit.FunSuite:
 
     test("union and union all parenthesise both operands"):
         assertEquals(
-            sql(from(User).map(u => u.id).union(from(Post).map(p => p.userId))),
+            sql(QueryCompiler.compile(from[User].map(u => u.id).union(from[Post].map(p => p.userId)))),
             lines(
                 "(",
                 "    SELECT",
@@ -29,7 +31,7 @@ class Q3_SetOperation extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(User).map(u => u.id).unionAll(from(Post).map(p => p.userId))),
+            sql(QueryCompiler.compile(from[User].map(u => u.id).unionAll(from[Post].map(p => p.userId)))),
             lines(
                 "(",
                 "    SELECT",
@@ -49,7 +51,7 @@ class Q3_SetOperation extends munit.FunSuite:
 
     test("except and except all print their own keyword"):
         assertEquals(
-            sql(from(User).map(u => u.id).except(from(Post).map(p => p.userId))),
+            sql(QueryCompiler.compile(from[User].map(u => u.id).except(from[Post].map(p => p.userId)))),
             lines(
                 "(",
                 "    SELECT",
@@ -67,7 +69,7 @@ class Q3_SetOperation extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(User).map(u => u.id).exceptAll(from(Post).map(p => p.userId))),
+            sql(QueryCompiler.compile(from[User].map(u => u.id).exceptAll(from[Post].map(p => p.userId)))),
             lines(
                 "(",
                 "    SELECT",
@@ -87,7 +89,7 @@ class Q3_SetOperation extends munit.FunSuite:
 
     test("intersect and intersect all print their own keyword"):
         assertEquals(
-            sql(from(User).map(u => u.id).intersect(from(Post).map(p => p.userId))),
+            sql(QueryCompiler.compile(from[User].map(u => u.id).intersect(from[Post].map(p => p.userId)))),
             lines(
                 "(",
                 "    SELECT",
@@ -105,7 +107,7 @@ class Q3_SetOperation extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(User).map(u => u.id).intersectAll(from(Post).map(p => p.userId))),
+            sql(QueryCompiler.compile(from[User].map(u => u.id).intersectAll(from[Post].map(p => p.userId)))),
             lines(
                 "(",
                 "    SELECT",
@@ -125,7 +127,7 @@ class Q3_SetOperation extends munit.FunSuite:
 
     test("a chained operation nests the previous result"):
         assertEquals(
-            sql(from(User).map(u => u.id).union(from(Post).map(p => p.userId)).union(from(Wide).map(w => w.id))),
+            sql(QueryCompiler.compile(from[User].map(u => u.id).union(from[Post].map(p => p.userId)).union(from[Wide].map(w => w.id)))),
             lines(
                 "(",
                 "    (",
@@ -154,7 +156,7 @@ class Q3_SetOperation extends munit.FunSuite:
 
     test("ordering and paging apply to the whole set result"):
         assertEquals(
-            sql(from(User).map(u => u.id).union(from(Post).map(p => p.userId)).sortBy(x => x.desc).take(3).drop(1)),
+            sql(QueryCompiler.compile(from[User].map(u => u.id).union(from[Post].map(p => p.userId)).sortBy(x => x.desc).take(3).drop(1))),
             lines(
                 "(",
                 "    SELECT",
@@ -177,7 +179,7 @@ class Q3_SetOperation extends munit.FunSuite:
 
     test("each operand keeps its own filter"):
         assertEquals(
-            sql(from(User).filter(u => u.age > 18).map(u => u.id).union(from(Post).filter(p => p.viewCount > 0).map(p => p.userId))),
+            sql(QueryCompiler.compile(from[User].filter(u => u.age > 18).map(u => u.id).union(from[Post].filter(p => p.viewCount > 0).map(p => p.userId)))),
             lines(
                 "(",
                 "    SELECT",
@@ -200,12 +202,12 @@ class Q3_SetOperation extends munit.FunSuite:
         )
 
     test("operands must agree on column count and type"):
-        assert(compileErrors("from(User).map(u => u.id).union(from(Post).map(p => p.title))").nonEmpty)
-        assert(compileErrors("from(User).map(u => (u.id, u.name)).union(from(Post).map(p => p.userId))").nonEmpty)
+        assert(compileErrors("QueryCompiler.compile(from[User].map(u => u.id).union(from[Post].map(p => p.title)))").nonEmpty)
+        assert(compileErrors("QueryCompiler.compile(from[User].map(u => (u.id, u.name)).union(from[Post].map(p => p.userId)))").nonEmpty)
 
     test("a tuple projection unions column by column"):
         assertEquals(
-            sql(from(User).map(u => (u.id, u.name)).union(from(Post).map(p => (p.userId, p.title)))),
+            sql(QueryCompiler.compile(from[User].map(u => (u.id, u.name)).union(from[Post].map(p => (p.userId, p.title))))),
             lines(
                 "(",
                 "    SELECT",
@@ -227,7 +229,7 @@ class Q3_SetOperation extends munit.FunSuite:
 
     test("a named projection unions field by field"):
         assertEquals(
-            sql(from(User).map(u => (i = u.id, n = u.name)).union(from(Post).map(p => (i = p.userId, n = p.title)))),
+            sql(QueryCompiler.compile(from[User].map(u => (i = u.id, n = u.name)).union(from[Post].map(p => (i = p.userId, n = p.title))))),
             lines(
                 "(",
                 "    SELECT",
@@ -247,7 +249,7 @@ class Q3_SetOperation extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(User).map(u => (i = u.id)).union(from(Post).map(p => (i = p.userId)))),
+            sql(QueryCompiler.compile(from[User].map(u => (i = u.id)).union(from[Post].map(p => (i = p.userId))))),
             lines(
                 "(",
                 "    SELECT",
@@ -267,7 +269,7 @@ class Q3_SetOperation extends munit.FunSuite:
 
     test("a named set result can be used as a table source"):
         assertEquals(
-            sql(from(from(User).map(u => (i = u.id, n = u.name)).union(from(Post).map(p => (i = p.userId, n = p.title)))).map(s => (s.i, s.n))),
+            sql(QueryCompiler.compile(from(from[User].map(u => (i = u.id, n = u.name)).union(from[Post].map(p => (i = p.userId, n = p.title)))).map(s => (s.i, s.n)))),
             lines(
                 "SELECT",
                 """    "t3"."c1" AS "c1",""",
@@ -295,7 +297,7 @@ class Q3_SetOperation extends munit.FunSuite:
 
     test("a single field set result keeps its field name as a table source"):
         assertEquals(
-            sql(from(from(User).map(u => (i = u.id)).union(from(Post).map(p => (i = p.userId)))).map(s => s.i)),
+            sql(QueryCompiler.compile(from(from[User].map(u => (i = u.id)).union(from[Post].map(p => (i = p.userId)))).map(s => s.i))),
             lines(
                 "SELECT",
                 """    "t3"."c1" AS "c1"""",

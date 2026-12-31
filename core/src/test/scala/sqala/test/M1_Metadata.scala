@@ -126,6 +126,15 @@ class M1_Metadata extends munit.FunSuite:
         assertEquals(sql(Option.empty[Int], false), "CAST(NULL AS INTEGER)")
         assertEquals(sql(Option.empty[String], false), "CAST(NULL AS VARCHAR)")
         assertEquals(sql(Option.empty[LocalDate], false), "CAST(NULL AS DATE)")
+        assertEquals(
+            expr(Option.empty[Int], false),
+            SqlExpr.TypedNullLiteral(SqlType.Int)
+        )
+        assertEquals(
+            expr(Option.empty[Int], true),
+            SqlExpr.InlinedLiteral(SqlExpr.TypedNullLiteral(SqlType.Int))
+        )
+        assertEquals(sql(Option.empty[Int], true), "CAST(NULL AS INTEGER)")
 
     test("arrays map to array types"):
         assertEquals(summon[AsSqlExpr[Array[Int]]].sqlType, SqlType.Array(SqlType.Int))
@@ -198,13 +207,5 @@ class M1_Metadata extends munit.FunSuite:
 
     test("Json exposes its raw text"):
         assertEquals(Json("{}").value, "{}")
-
-    test("TableMetaData keeps its fields"):
-        val m = TableMetaData("t", List("id"), Some("id"), NonEmptyList("id", List("name")), NonEmptyList("id", List("name")))
-        assertEquals(m.tableName, "t")
-        assertEquals(m.primaryKeyFields, List("id"))
-        assertEquals(m.incrementField, Some("id"))
-        assertEquals(m.columns.toList, List("id", "name"))
-        assertEquals(m.fields.toList, List("id", "name"))
 
 case class Wrapper(n: Int)

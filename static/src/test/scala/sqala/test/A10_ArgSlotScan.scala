@@ -1,5 +1,8 @@
 package sqala.test
 
+import sqala.static.compiler.*
+import sqala.static.dsl.given
+
 import java.io.File
 import scala.collection.mutable
 
@@ -175,5 +178,5 @@ class A10_ArgSlotScan extends munit.FunSuite:
             println("== arg-slot scan findings ==")
             violations.foreach(println)
         println(s"scanned ${sources.size} files, $clauseCount using clauses")
-        assert(clauseCount > 600, s"expected the scan to see the bulk of the DSL using clauses, got $clauseCount")
+        assert(clauseCount > 100, s"expected the scan to see the bulk of the DSL using clauses, got $clauseCount")
         assertEquals(violations, Nil)

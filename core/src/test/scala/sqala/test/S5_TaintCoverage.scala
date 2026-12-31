@@ -1,10 +1,10 @@
 package sqala.test
 
-import scala.language.unsafeNulls
 import sqala.printer.*
 
 import java.lang.reflect.{InvocationTargetException, Method}
 import java.nio.file.{Files, Path, Paths}
+import scala.language.unsafeNulls
 
 /**
  * I1 whole-AST taint sweep.
@@ -115,8 +115,10 @@ class S5_TaintCoverage extends munit.FunSuite:
                                 if hit.nonEmpty then
                                     leaks += s"${cls.getSimpleName}.${built.caseName}|$dtag|esc=$esc|markers=${hit.mkString(",")}|${p.sql.replace("\n", "\\n").take(200)}"
                             catch
-                                case it: InvocationTargetException => ()
-                                case _: Throwable => ()
+                                case it: InvocationTargetException =>
+                                    ()
+                                case _: Throwable =>
+                                    ()
 
         assert(dbgMarkers >= 40, s"only $dbgBuilt cases were built and $dbgMarkers carried String taint; the factory lost the string sink signal")
         assert(checkedPrints >= 150, s"only $checkedPrints marker-carrying prints were checkable; the sweep lost its signal")

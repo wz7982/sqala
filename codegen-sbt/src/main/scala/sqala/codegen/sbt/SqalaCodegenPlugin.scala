@@ -1,10 +1,10 @@
 package sqala.codegen.sbt
 
-import sbt._
 import sbt.Keys._
+import sbt._
+import sqala.codegen._
 
 import java.sql.DriverManager
-import sqala.codegen._
 
 /**
  * Generates sqala entity case classes from a PostgreSQL or MySQL schema.

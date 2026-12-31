@@ -1,6 +1,8 @@
 package sqala.test
 
+import sqala.static.compiler.*
 import sqala.static.dsl.*
+import sqala.static.dsl.given
 
 /**
  * A projected query used as a table source. The projection may mix scalar
@@ -13,7 +15,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("a whole row in a projection expands to every column"):
         assertEquals(
-            sql(from(User).map(u => (x = u.id, y = u.name, a = u))),
+            sql(QueryCompiler.compile(from[User].map(u => (x = u.id, y = u.name, a = u)))),
             lines(
                 "SELECT",
                 """    "t1"."id" AS "c1",""",
@@ -28,7 +30,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("an outer field reference resolves through the embedded row"):
         assertEquals(
-            sql(from(from(User).map(u => (x = u.id, y = u.name, a = u))).map(s => (s.a.id, s.a.name, s.x))),
+            sql(QueryCompiler.compile(from(from[User].map(u => (x = u.id, y = u.name, a = u))).map(s => (s.a.id, s.a.name, s.x)))),
             lines(
                 "SELECT",
                 """    "t2"."c3" AS "c1",""",
@@ -50,7 +52,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("the embedded row can precede the scalar fields"):
         assertEquals(
-            sql(from(from(User).map(u => (a = u, x = u.id))).map(s => (s.x, s.a.name))),
+            sql(QueryCompiler.compile(from(from[User].map(u => (a = u, x = u.id))).map(s => (s.x, s.a.name)))),
             lines(
                 "SELECT",
                 """    "t2"."c4" AS "c1",""",
@@ -70,7 +72,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("a computed field and an embedded row coexist in one projection"):
         assertEquals(
-            sql(from(from(User).map(u => (n = u.name, d = u.age + 1, a = u))).map(s => (s.d, s.a.age))),
+            sql(QueryCompiler.compile(from(from[User].map(u => (n = u.name, d = u.age + 1, a = u))).map(s => (s.d, s.a.age)))),
             lines(
                 "SELECT",
                 """    "t2"."c2" AS "c1",""",
@@ -91,7 +93,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("a join condition can reference a field inside the embedded row"):
         assertEquals(
-            sql(from(User.join(from(User).map(u => (x = u.id, a = u))).on((u, s) => u.id === s.a.id)).map((u, s) => (u.name, s.a.name))),
+            sql(QueryCompiler.compile(from[User].join(from[User].map(u => (x = u.id, a = u))).on((u, s) => u.id === s.a.id).map((u, s) => (u.name, s.a.name)))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1",""",
@@ -112,7 +114,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("an embedded row survives a second round of projection"):
         assertEquals(
-            sql(from(from(from(User).map(u => (x = u.id, a = u))).map(s => (b = s.a, z = s.x))).map(t => (t.b.id, t.z))),
+            sql(QueryCompiler.compile(from(from(from[User].map(u => (x = u.id, a = u))).map(s => (b = s.a, z = s.x))).map(t => (t.b.id, t.z)))),
             lines(
                 "SELECT",
                 """    "t3"."c1" AS "c1",""",
@@ -140,7 +142,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("a filter on an embedded field uses the subquery column alias"):
         assertEquals(
-            sql(from(from(User).map(u => (x = u.id, a = u))).filter(s => s.a.age > 18).map(s => s.a.name)),
+            sql(QueryCompiler.compile(from(from[User].map(u => (x = u.id, a = u))).filter(s => s.a.age > 18).map(s => s.a.name))),
             lines(
                 "SELECT",
                 """    "t2"."c3" AS "c1"""",
@@ -161,7 +163,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("projecting the embedded row alone re-expands its columns"):
         assertEquals(
-            sql(from(from(User).map(u => (x = u.id, a = u))).map(s => s.a)),
+            sql(QueryCompiler.compile(from(from[User].map(u => (x = u.id, a = u))).map(s => s.a))),
             lines(
                 "SELECT",
                 """    "t2"."c2" AS "c1",""",
@@ -182,7 +184,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("an aggregate over an embedded field"):
         assertEquals(
-            sql(from(from(User).map(u => (x = u.id, a = u))).map(s => count(s.a.id))),
+            sql(QueryCompiler.compile(from(from[User].map(u => (x = u.id, a = u))).map(s => count(s.a.id)))),
             lines(
                 "SELECT",
                 """    COUNT("t2"."c2") AS "c1"""",
@@ -201,7 +203,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("grouping by an embedded field"):
         assertEquals(
-            sql(from(from(User).map(u => (x = u.id, a = u))).groupBy(s => s.a.age).map((g, _) => (g, count()))),
+            sql(QueryCompiler.compile(from(from[User].map(u => (x = u.id, a = u))).groupBy(s => s.a.age).map(s => ((s.a.age), count())))),
             lines(
                 "SELECT",
                 """    "t2"."c4" AS "c1",""",
@@ -223,7 +225,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("a bare value projection prints a literal select item"):
         assertEquals(
-            sql(from(User).map(_ => 1)),
+            sql(QueryCompiler.compile(from[User].map(_ => 1))),
             lines(
                 "SELECT",
                 """    1 AS "c1"""",
@@ -232,7 +234,7 @@ class Q1_Projection extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(User).map(_ => "x")),
+            sql(QueryCompiler.compile(from[User].map(_ => "x"))),
             lines(
                 "SELECT",
                 """    'x' AS "c1"""",
@@ -241,7 +243,7 @@ class Q1_Projection extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(User).map(_ => (a = 1, b = "x", c = Option(2)))),
+            sql(QueryCompiler.compile(from[User].map(_ => (a = 1, b = "x", c = Option(2))))),
             lines(
                 "SELECT",
                 """    1 AS "c1",""",
@@ -254,7 +256,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("a bare value in a subquery projection is referenced by its column alias"):
         assertEquals(
-            sql(from(from(User).map(_ => (x = 1))).map(s => s.x)),
+            sql(QueryCompiler.compile(from(from[User].map(_ => (x = 1))).map(s => s.x))),
             lines(
                 "SELECT",
                 """    "t2"."c1" AS "c1"""",
@@ -270,7 +272,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("a bare value field takes part in an outer expression"):
         assertEquals(
-            sql(from(from(User).map(u => (x = 1, y = u.name))).map(s => s.x + 1)),
+            sql(QueryCompiler.compile(from(from[User].map(u => (x = 1, y = u.name))).map(s => s.x + 1))),
             lines(
                 "SELECT",
                 """    "t2"."c1" + 1 AS "c1"""",
@@ -287,7 +289,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("a bare value field can be filtered and sorted"):
         assertEquals(
-            sql(from(from(User).map(u => (x = 1, y = u.name))).filter(s => s.x > 0).map(s => s.y)),
+            sql(QueryCompiler.compile(from(from[User].map(u => (x = 1, y = u.name))).filter(s => s.x > 0).map(s => s.y))),
             lines(
                 "SELECT",
                 """    "t2"."c2" AS "c1"""",
@@ -304,7 +306,7 @@ class Q1_Projection extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(from(User).map(u => (x = 1, y = u.name))).map(s => s.x).sortBy(s => s.x)),
+            sql(QueryCompiler.compile(from(from[User].map(u => (x = 1, y = u.name))).sortBy(s => s.x).map(s => s.x))),
             lines(
                 "SELECT",
                 """    "t2"."c1" AS "c1"""",
@@ -323,7 +325,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("a bare value field can be grouped and aggregated"):
         assertEquals(
-            sql(from(from(User).map(u => (x = 1, y = u.name))).groupBy(s => s.x).map((g, _) => (g, count()))),
+            sql(QueryCompiler.compile(from(from[User].map(u => (x = 1, y = u.name))).groupBy(s => s.x).map(s => ((s.x), count())))),
             lines(
                 "SELECT",
                 """    "t2"."c1" AS "c1",""",
@@ -341,7 +343,7 @@ class Q1_Projection extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(from(User).map(u => (x = 1, y = u.name))).map(s => sum(s.x))),
+            sql(QueryCompiler.compile(from(from[User].map(u => (x = 1, y = u.name))).map(s => sum(s.x)))),
             lines(
                 "SELECT",
                 """    SUM("t2"."c1") AS "c1"""",
@@ -358,7 +360,7 @@ class Q1_Projection extends munit.FunSuite:
 
     test("a bare value field can be projected again"):
         assertEquals(
-            sql(from(from(User).map(u => (x = 1, y = u.name))).map(s => (s.x, s.y))),
+            sql(QueryCompiler.compile(from(from[User].map(u => (x = 1, y = u.name))).map(s => (s.x, s.y)))),
             lines(
                 "SELECT",
                 """    "t2"."c1" AS "c1",""",
@@ -374,8 +376,8 @@ class Q1_Projection extends munit.FunSuite:
             )
         )
 
-    test("a subquery table requires a named projection"):
-        assert(compileErrors("from(from(User).map(u => 1)).map(s => s)").nonEmpty)
-        assert(compileErrors("from(from(User).map(u => u.id)).map(s => s)").nonEmpty)
-        assert(compileErrors("from(from(User).map(u => (1, \"x\"))).map(s => s)").nonEmpty)
-        assertEquals(compileErrors("from(from(User).map(u => (x = 1))).map(s => s.x)"), "")
+    test("a subquery table requires a non-tuple projection"):
+        assertEquals(compileErrors("QueryCompiler.compile(from(from[User].map(u => 1)).map(s => s))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from(from[User].map(u => u.id)).map(s => s))"), "")
+        assert(compileErrors("QueryCompiler.compile(from(from[User].map(u => (1, \"x\"))).map(s => s))").nonEmpty)
+        assertEquals(compileErrors("QueryCompiler.compile(from(from[User].map(u => (x = 1))).map(s => s.x))"), "")

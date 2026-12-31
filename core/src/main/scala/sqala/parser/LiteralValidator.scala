@@ -6,14 +6,14 @@ import sqala.ast.expr.{SqlIntervalField, SqlTimeUnit}
  * Internal failure of a literal validation. It is converted to a positioned
  * ParseException]by Parser.
  */
-private[parser] final class LiteralValidationException(val reason: String)
+private[sqala] final class LiteralValidationException(val reason: String)
     extends Exception(reason)
 
 /**
  * Hand-written validators for SQL date, time, timestamp, and interval
  * literals. No `java.time` parser is used; only character-level checks.
  */
-private[parser] object LiteralValidator:
+private[sqala] object LiteralValidator:
     def validateDate(value: String): Unit =
         val parts = split(value, '-', 3, "YYYY-MM-DD")
         val year = fixedDigits(parts(0), 4, "year")
@@ -164,9 +164,11 @@ private[parser] object LiteralValidator:
     private def unsignedInt(text: String, label: String): Int =
         if text.isEmpty || !text.forall(_.isDigit) then
             fail(s"$label must be a non-negative integer")
-        try text.toInt
+        try
+            text.toInt
         catch
-            case _: NumberFormatException => fail(s"$label is too large")
+            case _: NumberFormatException =>
+                fail(s"$label is too large")
 
     private def range(value: Int, min: Int, max: Int, label: String): Int =
         if value < min || value > max then

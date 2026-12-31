@@ -1,36 +1,20 @@
 package sqala.static.dsl
 
-import sqala.ir.{IrExpr, IrUnsafeToken}
 import sqala.metadata.AsSqlExpr
 
-import scala.collection.mutable
+import scala.annotation.compileTimeOnly
 
 /**
- * A raw SQL expression fragment with interpolated values, expressions,
- * or subqueries. Values are automatically escaped.
+ * A raw SQL expression fragment with interpolated arguments.
  */
-final class RawExpr[L <: Int](private val tokens: List[IrUnsafeToken]):
+final class RawExpr:
     /**
-     * Declares the expression's result type.
+     * Declares the raw expression's result type.
      *
      * {{{
-     * rawExpr"MATCH(${p.title}) AGAINST(${word})".as[Boolean]
+     * from[User].map(u => rawExpr"${u.age} + 1".as[Int])
      * }}}
      */
-    def as[T: AsSqlExpr as a](using QueryContext[L]): Expr[Wrap[T, Option], Composite[EmptyTuple]] =
-        Expr(IrExpr.UnsafeCustom(tokens))
-
-object RawExpr:
-    def apply[L <: Int](words: List[String], exprs: List[IrExpr]): RawExpr[L] =
-        val tokens = new mutable.ListBuffer[IrUnsafeToken]
-        val wordIterator = words.iterator
-        val exprIterator = exprs.iterator
-        val firstWord = wordIterator.next().trim
-        firstWord.split(" ").filter(_.nonEmpty).foreach(w => tokens.append(IrUnsafeToken.Keyword(w)))
-        while wordIterator.hasNext do
-            if exprIterator.hasNext then
-                val nextExpr = exprIterator.next()
-                tokens.append(IrUnsafeToken.Expr(nextExpr))
-            val nextWord = wordIterator.next().trim
-            nextWord.split(" ").filter(_.nonEmpty).foreach(w => tokens.append(IrUnsafeToken.Keyword(w)))
-        new RawExpr(tokens.toList)
+    @compileTimeOnly("Method `as` can only be used at compile time.")
+    def as[T: AsSqlExpr]: Wrap[T, Option] =
+        throw new CompileTimeOnlyError("as")

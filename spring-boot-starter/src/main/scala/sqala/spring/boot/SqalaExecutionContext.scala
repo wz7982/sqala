@@ -65,7 +65,8 @@ final class SqalaExecutionContext extends JdbcExecutionContext:
                     (_, method, args) =>
                         val arguments = if args == null then Array.empty[AnyRef] else args
                         val result =
-                            try method.invoke(connection, arguments*)
+                            try
+                                method.invoke(connection, arguments*)
                             catch
                                 case e: InvocationTargetException =>
                                     throw Option(e.getCause).getOrElse(e)

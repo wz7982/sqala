@@ -97,8 +97,11 @@ class S3_EscapeMatrix extends munit.FunSuite:
             val printed = printLiteral(mk, esc, path, payload)
             val src = if printed.startsWith("N'") then printed.substring(1) else printed
             val ast =
-                try SqlParser.parseExpr(src)
-                catch case ex: Throwable => fail(s"literal failed to parse: $src", ex)
+                try
+                    SqlParser.parseExpr(src)
+                catch
+                    case ex: Throwable =>
+                        fail(s"literal failed to parse: $src", ex)
             val p2 = new PostgresqlPrinter(true)
             p2.printExpr(ast)
             assertEquals(p2.sql, src, clue)

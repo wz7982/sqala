@@ -95,8 +95,10 @@ object Db:
 
     private def truncate(connection: Connection): Unit =
         val statement = connection.createStatement()
-        try statement.execute("TRUNCATE TABLE bench_user")
-        finally statement.close()
+        try
+            statement.execute("TRUNCATE TABLE bench_user")
+        finally
+            statement.close()
 
     private def insertRows(connection: Connection): Unit =
         val previousAutoCommit = connection.getAutoCommit

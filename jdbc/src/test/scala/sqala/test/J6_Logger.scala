@@ -41,7 +41,7 @@ abstract class J6_LoggerBase extends munit.FunSuite:
     test("successful query logs a query event with fetched rows"):
         val rec = new Recorder
         given Logger = rec
-        val rows = db.fetch(from(JUser).filter(u => u.age > 20))
+        val rows = db.fetch(from[JUser].filter(u => u.age > 20))
         val event = rec.events.last
         assertEquals(event.level, LogLevel.Debug)
         assertEquals(event.operation, LogOperation.Query)
@@ -62,7 +62,7 @@ abstract class J6_LoggerBase extends munit.FunSuite:
     test("cursor fetch logs a cursor event"):
         val rec = new Recorder
         given Logger = rec
-        db.cursorFetch(from(JUser).sortBy(u => u.id), 1)(_ => ())
+        db.cursorFetch(from[JUser].sortBy(u => u.id), 1)(_ => ())
         val event = rec.events.last
         assertEquals(event.operation, LogOperation.Cursor)
         assertEquals(event.rowCount, Some(2))
@@ -71,14 +71,14 @@ abstract class J6_LoggerBase extends munit.FunSuite:
         val rec = new Recorder:
             override def enabled(level: LogLevel): Boolean = false
         given Logger = rec
-        assertEquals(db.fetch(from(JUser)).length, 2)
+        assertEquals(db.fetch(from[JUser]).length, 2)
         assertEquals(rec.events.length, 0)
 
     test("logLevel override changes the success event level"):
         val rec = new Recorder:
             override def logLevel: LogLevel = LogLevel.Info
         given Logger = rec
-        db.fetch(from(JUser))
+        db.fetch(from[JUser])
         assertEquals(rec.events.last.level, LogLevel.Info)
 
     test("console logger filters by threshold"):

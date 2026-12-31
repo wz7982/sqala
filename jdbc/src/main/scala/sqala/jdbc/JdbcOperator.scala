@@ -8,8 +8,11 @@ import scala.language.unsafeNulls
 
 private def safeClose(closeable: AutoCloseable | Null): Unit =
     if closeable != null then
-        try closeable.close()
-        catch case _: Throwable => ()
+        try
+            closeable.close()
+        catch
+            case _: Throwable =>
+                ()
 
 private def bindParameters(stmt: PreparedStatement, args: Array[JdbcArg[?]]): Unit =
     var i = 0
@@ -78,9 +81,10 @@ private[sqala] def jdbcQuery[T](conn: Connection, sql: String, args: Array[JdbcA
         val rows = result.toList
         logSuccess(l, LogOperation.Query, sql, args, start, Some(rows.size))
         rows
-    catch case e: Throwable =>
-        logFailure(l, LogOperation.Query, sql, args, start, e)
-        throw e
+    catch
+        case e: Throwable =>
+            logFailure(l, LogOperation.Query, sql, args, start, e)
+            throw e
     finally
         safeClose(rs)
         safeClose(stmt)
@@ -123,9 +127,10 @@ private[sqala] def jdbcCursorQuery[T, R](
         if result.nonEmpty then
             f(Cursor(batchNo, size, result.toList))
         logSuccess(l, LogOperation.Cursor, sql, args, start, Some(totalRows))
-    catch case e: Throwable =>
-        logFailure(l, LogOperation.Cursor, sql, args, start, e)
-        throw e
+    catch
+        case e: Throwable =>
+            logFailure(l, LogOperation.Cursor, sql, args, start, e)
+            throw e
     finally
         safeClose(rs)
         safeClose(stmt)
@@ -179,9 +184,10 @@ private[sqala] def jdbcQueryToMap[T](conn: Connection, sql: String, args: Array[
         val rows = result.toList
         logSuccess(l, LogOperation.Query, sql, args, start, Some(rows.size))
         rows
-    catch case e: Throwable =>
-        logFailure(l, LogOperation.Query, sql, args, start, e)
-        throw e
+    catch
+        case e: Throwable =>
+            logFailure(l, LogOperation.Query, sql, args, start, e)
+            throw e
     finally
         safeClose(rs)
         safeClose(stmt)
@@ -198,9 +204,10 @@ private[sqala] def jdbcExec(conn: Connection, sql: String, args: Array[JdbcArg[?
         val count = stmt.executeUpdate()
         logSuccess(l, LogOperation.Update, sql, args, start, Some(count))
         count
-    catch case e: Throwable =>
-        logFailure(l, LogOperation.Update, sql, args, start, e)
-        throw e
+    catch
+        case e: Throwable =>
+            logFailure(l, LogOperation.Update, sql, args, start, e)
+            throw e
     finally
         safeClose(stmt)
 
@@ -224,9 +231,10 @@ private[sqala] def jdbcExecReturnKey(conn: Connection, sql: String, args: Array[
         val rows = result.toList
         logSuccess(l, LogOperation.Update, sql, args, start, Some(rows.size))
         rows
-    catch case e: Throwable =>
-        logFailure(l, LogOperation.Update, sql, args, start, e)
-        throw e
+    catch
+        case e: Throwable =>
+            logFailure(l, LogOperation.Update, sql, args, start, e)
+            throw e
     finally
         safeClose(resultSet)
         safeClose(stmt)

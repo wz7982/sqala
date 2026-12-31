@@ -30,6 +30,16 @@ class L1_Printer_Literal extends munit.FunSuite:
         assertEquals(createSql(_.printExpr(SqlExpr.BooleanLiteral(true))), "TRUE")
         assertEquals(createSql(_.printExpr(SqlExpr.BooleanLiteral(false))), "FALSE")
 
+    test("typed null literals print as casts"):
+        assertEquals(
+            createSql(_.printExpr(SqlExpr.TypedNullLiteral(SqlType.Int))),
+            "CAST(NULL AS INTEGER)"
+        )
+        assertEquals(
+            createSql(_.printExpr(SqlExpr.InlinedLiteral(SqlExpr.TypedNullLiteral(SqlType.Varchar(None))))),
+            "CAST(NULL AS VARCHAR)"
+        )
+
     test("string literal escapes single quotes"):
         assertEquals(createSql(_.printExpr(SqlExpr.StringLiteral("abc"))), "'abc'")
         assertEquals(createSql(_.printExpr(SqlExpr.StringLiteral("a'b"))), "'a''b'")

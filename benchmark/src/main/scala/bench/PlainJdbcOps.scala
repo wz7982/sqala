@@ -2,8 +2,8 @@ package bench
 
 import bench.jvm.BenchUser
 
-import javax.sql.DataSource
 import java.sql.ResultSet
+import javax.sql.DataSource
 
 /**
  * Plain JDBC baseline. A connection is borrowed from the shared pool

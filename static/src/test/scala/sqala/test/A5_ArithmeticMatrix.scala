@@ -1,6 +1,8 @@
 package sqala.test
 
+import sqala.static.compiler.*
 import sqala.static.dsl.*
+import sqala.static.dsl.given
 import sqala.test.StaticFixture.{lines, messages, sql}
 
 /**
@@ -10,7 +12,7 @@ import sqala.test.StaticFixture.{lines, messages, sql}
 class A5_ArithmeticMatrix extends munit.FunSuite:
     test("arithmetic operators print the expected sql"):
         assertEquals(
-            sql(from(Wide).map(w => (a = w.id + 1, b = w.id - 1L, c = w.id * 1.0, d = w.id / 2, e = w.id % 2, f = -w.id))),
+            sql(QueryCompiler.compile(from[Wide].map(w => (a = w.id + 1, b = w.id - 1L, c = w.id * 1.0, d = w.id / 2, e = w.id % 2, f = -w.id)))),
             lines(
                 "SELECT",
                 """    "t1"."id" + 1 AS "c1",""",
@@ -25,69 +27,66 @@ class A5_ArithmeticMatrix extends munit.FunSuite:
         )
 
     test("arithmetic accepts every numeric operand form"):
-        assertEquals(compileErrors("from(Wide).map(w => w.id + 1)"), "")
-        assertEquals(compileErrors("from(Wide).map(w => w.id - 1L)"), "")
-        assertEquals(compileErrors("from(Wide).map(w => w.id * 1.0)"), "")
-        assertEquals(compileErrors("from(Wide).map(w => w.id / 2)"), "")
-        assertEquals(compileErrors("from(Wide).map(w => w.id % 2)"), "")
-        assertEquals(compileErrors("from(Wide).map(w => w.id + w.score)"), "")
-        assertEquals(compileErrors("from(Wide).map(w => w.score * w.id)"), "")
-        assertEquals(compileErrors("from(Wide).map(w => w.id + Option(1))"), "")
-        assertEquals(compileErrors("from(Wide).map(w => w.id + w.id * 2)"), "")
-        assertEquals(compileErrors("from(Wide).map(w => w.id + from(Wide).map(x => max(x.id)))"), "")
-        assertEquals(compileErrors("from(Wide).map(w => 1 + w.id)"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id + 1))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id - 1L))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id * 1.0))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id / 2))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id % 2))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id + w.score))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.score * w.id))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id + Option(1)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id + w.id * 2))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id + from[Wide].map(x => max(x.id)).asExpr))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => 1 + w.id))"), "")
 
     test("arithmetic accepts aggregates and windows in a legal projection"):
-        assertEquals(compileErrors("from(Wide).groupBy(w => w.id).map((g, w) => sum(w.id) + count())"), "")
-        assertEquals(compileErrors("from(Wide).map(w => count() + 1)"), "")
-        assertEquals(compileErrors("from(Wide).map(w => w.id + count().over())"), "")
-        assertEquals(compileErrors("from(Wide).map(w => count().over() * 2L)"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].groupBy(w => w.id).map(w => sum(w.id) + count()))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => count() + 1))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id + count().over()))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => count().over() * 2L))"), "")
 
     test("addition rejects non-numeric operands"):
         assertEquals(
-            messages(compileErrors("from(Wide).map(w => w.id + \"x\")")),
-            List("Types scala.Int and java.lang.String cannot be added.")
+            messages(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id + new Thread))")),
+            List("Types Int and Thread cannot be added.")
         )
         assertEquals(
-            messages(compileErrors("from(Wide).map(w => w.id + w.name)")),
-            List("Types scala.Int and java.lang.String cannot be added.")
+            messages(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id + StaticFixture.sampleJson))")),
+            List("Types Int and sqala.metadata.Json cannot be added.")
         )
         assertEquals(
-            messages(compileErrors("from(Wide).map(w => w.birth + 1)")),
-            List("Types java.time.LocalDate and scala.Int cannot be added.")
+            messages(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.birth + 1))")),
+            List("Types java.time.LocalDate and Int cannot be added.")
         )
 
     test("subtraction rejects non-numeric operands but allows date pairs"):
-        assertEquals(compileErrors("from(Wide).map(w => w.birth - w.birth)"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].filter(w => (w.birth - w.birth) === StaticFixture.interval))"), "")
         assertEquals(
-            messages(compileErrors("from(Wide).map(w => w.id - w.name)")),
-            List("Types scala.Int and java.lang.String cannot be subtracted.")
+            messages(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id - w.name))")),
+            List("Types Int and String cannot be subtracted.")
         )
 
     test("multiplication, division and modulo require numeric operands"):
-        assert(compileErrors("from(Wide).map(w => w.id / w.name)").startsWith("error: The arguments type should be numeric, but got java.lang.String."))
-        assert(compileErrors("from(Wide).map(w => w.id % w.name)").startsWith("error: The arguments type should be numeric, but got java.lang.String."))
-        assert(compileErrors("from(Wide).map(w => w.id / w.flag)").startsWith("error: The arguments type should be numeric, but got scala.Boolean."))
-        assert(compileErrors("from(Wide).map(w => w.id % w.birth)").startsWith("error: The arguments type should be numeric, but got java.time.LocalDate."))
+        assert(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id / w.name))").contains("Type String cannot be converted to SQL numeric"))
+        assert(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id % w.name))").contains("Type String cannot be converted to SQL numeric"))
+        assert(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id / w.flag))").contains("Type Boolean cannot be converted to SQL numeric"))
+        assert(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id % w.birth))").contains("Type java.time.LocalDate cannot be converted to SQL numeric"))
         assertEquals(
-            messages(compileErrors("from(Wide).map(w => w.id * w.name)")),
-            List(
-                "Types scala.Int and java.lang.String are incompatible.",
-                "The arguments type should be numeric, but got java.lang.String."
-            )
+            messages(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id * w.name))")),
+            List("Type String cannot be converted to SQL numeric.")
         )
 
     test("unary minus requires a numeric operand"):
-        assertEquals(compileErrors("from(Wide).map(w => -w.id)"), "")
-        assertEquals(compileErrors("from(Wide).map(w => -w.score)"), "")
-        assertEquals(compileErrors("from(Wide).map(w => -1)"), "")
-        assert(compileErrors("from(Wide).map(w => -w.name)").startsWith("error: The arguments type should be numeric, but got java.lang.String."))
-        assert(compileErrors("from(Wide).map(w => -w.flag)").startsWith("error: The arguments type should be numeric, but got scala.Boolean."))
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => -w.id))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => -w.score))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => -1))"), "")
+        assert(compileErrors("QueryCompiler.compile(from[Wide].map(w => -w.name))").contains("Type String cannot be converted to SQL numeric"))
+        assert(compileErrors("QueryCompiler.compile(from[Wide].map(w => -w.flag))").contains("Type Boolean cannot be converted to SQL numeric"))
 
     test("a quantified subquery is not an arithmetic operand"):
-        assert(compileErrors("from(Wide).map(w => w.id + any(from(Wide).map(x => x.id)))").nonEmpty)
-        assert(compileErrors("from(Wide).map(w => w.id * all(from(Wide).map(x => x.id)))").nonEmpty)
+        assert(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id + any(from[Wide].map(x => x.id))))").nonEmpty)
+        assert(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id * all(from[Wide].map(x => x.id))))").nonEmpty)
 
     test("a multi-row subquery is not an arithmetic operand"):
-        assert(compileErrors("from(Wide).map(w => w.id + from(Wide).map(x => x.id))").startsWith("error: More than one row returned by a subquery used as an expression."))
-        assertEquals(compileErrors("from(Wide).map(w => w.id + from(Wide).map(x => x.id).take(1))"), "")
+        assert(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id + from[Wide].map(x => x.id).asExpr))").contains("More than one row returned by a subquery used as an expression"))
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id + from[Wide].map(x => x.id).take(1).asExpr))"), "")

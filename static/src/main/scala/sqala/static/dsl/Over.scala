@@ -1,270 +1,137 @@
 package sqala.static.dsl
 
-import sqala.ast.window.{SqlWindowFrameExcludeMode, SqlWindowFrameUnit}
-import sqala.ir.{IrWindowFrame, IrWindowFrameBound}
+import scala.annotation.compileTimeOnly
 
 /**
- * A window frame bound, produced by `currentRow`,
- * `unboundedPreceding`, `unboundedFollowing`, `n.preceding`,
- * and `n.following`.
+ * Marker for a window frame bound.
  */
-final class FrameBound[T, S <: Int, N <: String](private[sqala] val bound: IrWindowFrameBound)
+final class FrameBound[T]
 
 /**
- * An intermediate window specification used in `over` clause.
- * Holds the `partitionBy`, `sortBy`, and optional frame
- * specification.
+ * Intermediate window specification used in an `OVER` clause.
  */
-sealed class Over[KS <: Tuple](
-    private[sqala] val partitionBy: List[Expr[?, ?]] = Nil,
-    private[sqala] val sortBy: List[Sort[?, ?]] = Nil,
-    private[sqala] val frame: Option[IrWindowFrame] = None
-)(using OverContext)
-
-/**
- * A window specification after `partitionBy`, supporting `sortBy`,
- * and unbounded frame methods.
- */
-final class PartitionedOver[KS <: Tuple](
-    override private[sqala] val partitionBy: List[Expr[?, ?]] = Nil,
-    override private[sqala] val sortBy: List[Sort[?, ?]] = Nil,
-    override private[sqala] val frame: Option[IrWindowFrame] = None
-)(using OverContext) extends Over[KS](partitionBy, sortBy, frame):
+final class OverSpec[T]:
     /**
      * Specifies `ORDER BY` for the window.
      *
      * {{{
-     * .sortBy(p.viewCount.desc)
+     * from[Post].map(p => rank().over(partitionBy(p.channelId).sortBy(p.viewCount.desc)))
      * }}}
      */
-    def sortBy[T, CL <: Int](sortValue: T)(using
-        qc: QueryContext[CL],
-        a: AsOverSort[T, CL],
-        c: CombineKindTuple[KS, a.KS]
-    ): SortedOver[a.R, c.R] =
-        SortedOver(partitionBy, a.asSorts(sortValue), frame)
+    @compileTimeOnly("Method `sortBy` can only be used at compile time.")
+    def sortBy[S](value: S): OverSpec[S] =
+        throw new CompileTimeOnlyError("sortBy")
 
     /**
      * Sets the window frame to `ROWS start`.
      *
      * {{{
-     * .rows(currentRow)
+     * from[Post].map(p => sum(p.likeCount).over(partitionBy(p.channelId).sortBy(p.id).rows(currentRow)))
      * }}}
      */
-    def rows[ST, SS <: Int, SN <: String, CL <: Int](start: FrameBound[ST, SS, SN])(using
-        QueryContext[CL],
-        CanInRowsOrGroupsFrame[ST],
-        ValidateFrame[SS, SN, 3, "current row"]
-    ): BoundedOver[KS] =
-        BoundedOver(
-            partitionBy,
-            sortBy,
-            IrWindowFrame.Start(SqlWindowFrameUnit.Rows, start.bound, None)
-        )
+    @compileTimeOnly("Method `rows` can only be used at compile time.")
+    def rows[ST](start: FrameBound[ST])(using
+        CanInRowsOrGroupsFrame[ST]
+    ): OverSpec[T] =
+        throw new CompileTimeOnlyError("rows")
 
     /**
      * Sets the window frame to `ROWS BETWEEN start AND end`.
      *
      * {{{
-     * .rowsBetween(1.preceding, currentRow)
+     * from[Post].map(p => sum(p.likeCount).over(partitionBy(p.channelId).sortBy(p.id).rowsBetween(unboundedPreceding, currentRow)))
      * }}}
      */
-    def rowsBetween[ST, SS <: Int, SN <: String, ET, ES <: Int, EN <: String, CL <: Int](
-        start: FrameBound[ST, SS, SN],
-        end: FrameBound[ET, ES, EN]
-    )(using
-        QueryContext[CL],
+    @compileTimeOnly("Method `rowsBetween` can only be used at compile time.")
+    def rowsBetween[ST, ET](start: FrameBound[ST], end: FrameBound[ET])(using
         CanInRowsOrGroupsFrame[ST],
-        CanInRowsOrGroupsFrame[ET],
-        ValidateFrame[SS, SN, ES, EN]
-    ): BoundedOver[KS] =
-        BoundedOver(
-            partitionBy,
-            sortBy,
-            IrWindowFrame.Between(SqlWindowFrameUnit.Rows, start.bound, end.bound, None)
-        )
-
-/**
- * A window specification after `sortBy`, supporting window frame
- * methods (`rows`, `range`, `groups` and their `between` variants).
- */
-final class SortedOver[T, KS <: Tuple](
-    override private[sqala] val partitionBy: List[Expr[?, ?]] = Nil,
-    override private[sqala] val sortBy: List[Sort[?, ?]] = Nil,
-    override private[sqala] val frame: Option[IrWindowFrame] = None
-)(using OverContext) extends Over[KS](partitionBy, sortBy, frame):
-    /**
-     * Sets the window frame to `ROWS start`.
-     *
-     * {{{
-     * .rows(currentRow)
-     * }}}
-     */
-    def rows[ST, SS <: Int, SN <: String, CL <: Int](start: FrameBound[ST, SS, SN])(using
-        QueryContext[CL],
-        CanInRowsOrGroupsFrame[ST],
-        ValidateFrame[SS, SN, 3, "current row"]
-    ): BoundedOver[KS] =
-        BoundedOver(
-            partitionBy,
-            sortBy,
-            IrWindowFrame.Start(SqlWindowFrameUnit.Rows, start.bound, None)
-        )
-
-    /**
-     * Sets the window frame to `ROWS BETWEEN start AND end`.
-     *
-     * {{{
-     * .rowsBetween(1.preceding, currentRow)
-     * }}}
-     */
-    def rowsBetween[ST, SS <: Int, SN <: String, ET, ES <: Int, EN <: String, CL <: Int](
-        start: FrameBound[ST, SS, SN],
-        end: FrameBound[ET, ES, EN]
-    )(using
-        QueryContext[CL],
-        CanInRowsOrGroupsFrame[ST],
-        CanInRowsOrGroupsFrame[ET],
-        ValidateFrame[SS, SN, ES, EN]
-    ): BoundedOver[KS] =
-        BoundedOver(
-            partitionBy,
-            sortBy,
-            IrWindowFrame.Between(SqlWindowFrameUnit.Rows, start.bound, end.bound, None)
-        )
+        CanInRowsOrGroupsFrame[ET]
+    ): OverSpec[T] =
+        throw new CompileTimeOnlyError("rowsBetween")
 
     /**
      * Sets the window frame to `RANGE start`.
-     * The bound must be compatible with the
-     * sort key type.
      *
      * {{{
-     * .range(currentRow)
+     * from[Post].map(p => sum(p.likeCount).over(partitionBy(p.channelId).sortBy(p.id).range(1.preceding)))
      * }}}
      */
-    def range[ST, SS <: Int, SN <: String, CL <: Int](start: FrameBound[ST, SS, SN])(using
-        QueryContext[CL],
-        CanInRangeFrame[T, ST],
-        ValidateFrame[SS, SN, 3, "current row"]
-    ): BoundedOver[KS] =
-        BoundedOver(
-            partitionBy,
-            sortBy,
-            IrWindowFrame.Start(SqlWindowFrameUnit.Range, start.bound, None)
-        )
+    @compileTimeOnly("Method `range` can only be used at compile time.")
+    def range[ST](start: FrameBound[ST])(using
+        CanInRangeFrame[T, ST]
+    ): OverSpec[T] =
+        throw new CompileTimeOnlyError("range")
 
     /**
      * Sets the window frame to `RANGE BETWEEN start AND end`.
-     * The bound must be compatible with the
-     * sort key type.
      *
      * {{{
-     * .rangeBetween(1.preceding, currentRow)
+     * from[Post].map(p => sum(p.likeCount).over(partitionBy(p.channelId).sortBy(p.id).rangeBetween(1.preceding, 1.following)))
      * }}}
      */
-    def rangeBetween[ST, SS <: Int, SN <: String, ET, ES <: Int, EN <: String, CL <: Int](
-        start: FrameBound[ST, SS, SN],
-        end: FrameBound[ET, ES, EN]
-    )(using
-        QueryContext[CL],
+    @compileTimeOnly("Method `rangeBetween` can only be used at compile time.")
+    def rangeBetween[ST, ET](start: FrameBound[ST], end: FrameBound[ET])(using
         CanInRangeFrame[T, ST],
-        CanInRangeFrame[T, ET],
-        ValidateFrame[SS, SN, ES, EN]
-    ): BoundedOver[KS] =
-        BoundedOver(
-            partitionBy,
-            sortBy,
-            IrWindowFrame.Between(SqlWindowFrameUnit.Range, start.bound, end.bound, None)
-        )
+        CanInRangeFrame[T, ET]
+    ): OverSpec[T] =
+        throw new CompileTimeOnlyError("rangeBetween")
 
     /**
      * Sets the window frame to `GROUPS start`.
      *
      * {{{
-     * .groups(currentRow)
+     * from[Post].map(p => sum(p.likeCount).over(partitionBy(p.channelId).sortBy(p.id).groups(currentRow)))
      * }}}
      */
-    def groups[ST, SS <: Int, SN <: String, CL <: Int](start: FrameBound[ST, SS, SN])(using
-        QueryContext[CL],
-        CanInRowsOrGroupsFrame[ST],
-        ValidateFrame[SS, SN, 3, "current row"]
-    ): BoundedOver[KS] =
-        BoundedOver(
-            partitionBy,
-            sortBy,
-            IrWindowFrame.Start(SqlWindowFrameUnit.Groups, start.bound, None)
-        )
+    @compileTimeOnly("Method `groups` can only be used at compile time.")
+    def groups[ST](start: FrameBound[ST])(using
+        CanInRowsOrGroupsFrame[ST]
+    ): OverSpec[T] =
+        throw new CompileTimeOnlyError("groups")
 
     /**
      * Sets the window frame to `GROUPS BETWEEN start AND end`.
      *
      * {{{
-     * .groupsBetween(1.preceding, currentRow)
+     * from[Post].map(p => sum(p.likeCount).over(partitionBy(p.channelId).sortBy(p.id).groupsBetween(currentRow, 1.following)))
      * }}}
      */
-    def groupsBetween[ST, SS <: Int, SN <: String, ET, ES <: Int, EN <: String, CL <: Int](
-        start: FrameBound[ST, SS, SN],
-        end: FrameBound[ET, ES, EN]
-    )(using
-        QueryContext[CL],
+    @compileTimeOnly("Method `groupsBetween` can only be used at compile time.")
+    def groupsBetween[ST, ET](start: FrameBound[ST], end: FrameBound[ET])(using
         CanInRowsOrGroupsFrame[ST],
-        CanInRowsOrGroupsFrame[ET],
-        ValidateFrame[SS, SN, ES, EN]
-    ): BoundedOver[KS] =
-        BoundedOver(
-            partitionBy,
-            sortBy,
-            IrWindowFrame.Between(SqlWindowFrameUnit.Groups, start.bound, end.bound, None)
-        )
-
-/**
- * A window specification after the frame has been set, supporting
- * `exclude` methods.
- */
-final class BoundedOver[KS <: Tuple](
-    override private[sqala] val partitionBy: List[Expr[?, ?]] = Nil,
-    override private[sqala] val sortBy: List[Sort[?, ?]] = Nil,
-    private[sqala] val boundedFrame: IrWindowFrame
-)(using OverContext) extends Over[KS](partitionBy, sortBy, Some(boundedFrame)):
-    /**
-     * Copies the frame with a new exclusion mode.
-     */
-    private def setExclude(exclude: SqlWindowFrameExcludeMode): IrWindowFrame =
-        boundedFrame match
-            case s: IrWindowFrame.Start =>
-                s.copy(excludeMode = Some(exclude))
-            case b: IrWindowFrame.Between =>
-                b.copy(excludeMode = Some(exclude))
+        CanInRowsOrGroupsFrame[ET]
+    ): OverSpec[T] =
+        throw new CompileTimeOnlyError("groupsBetween")
 
     /**
-     * Excludes the current row from the window frame. Maps to
-     * `EXCLUDE CURRENT ROW`.
+     * Excludes the current row from the window frame.
      *
      * {{{
-     * .excludeCurrentRow
+     * from[Post].map(p => sum(p.likeCount).over(partitionBy(p.channelId).sortBy(p.id).rowsBetween(unboundedPreceding, currentRow).excludeCurrentRow))
      * }}}
      */
-    def excludeCurrentRow[CL <: Int](using QueryContext[CL]): Over[KS] =
-        Over(partitionBy, sortBy, Some(setExclude(SqlWindowFrameExcludeMode.CurrentRow)))
+    @compileTimeOnly("Method `excludeCurrentRow` can only be used at compile time.")
+    def excludeCurrentRow: OverSpec[T] =
+        throw new CompileTimeOnlyError("excludeCurrentRow")
 
     /**
-     * Excludes ties from the window frame. Maps to
-     * `EXCLUDE TIES`.
+     * Excludes ties from the window frame.
      *
      * {{{
-     * .excludeTies
+     * from[Post].map(p => sum(p.likeCount).over(partitionBy(p.channelId).sortBy(p.id).rowsBetween(1.preceding, currentRow).excludeTies))
      * }}}
      */
-    def excludeTies[CL <: Int](using QueryContext[CL]): Over[KS] =
-        Over(partitionBy, sortBy, Some(setExclude(SqlWindowFrameExcludeMode.Ties)))
+    @compileTimeOnly("Method `excludeTies` can only be used at compile time.")
+    def excludeTies: OverSpec[T] =
+        throw new CompileTimeOnlyError("excludeTies")
 
     /**
-     * Excludes the current group from the window frame. Maps to
-     * `EXCLUDE GROUP`.
+     * Excludes the current group from the window frame.
      *
      * {{{
-     * .excludeGroup
+     * from[Post].map(p => sum(p.likeCount).over(partitionBy(p.channelId).sortBy(p.id).rowsBetween(1.preceding, 1.following).excludeGroup))
      * }}}
      */
-    def excludeGroup[CL <: Int](using QueryContext[CL]): Over[KS] =
-        Over(partitionBy, sortBy, Some(setExclude(SqlWindowFrameExcludeMode.Group)))
+    @compileTimeOnly("Method `excludeGroup` can only be used at compile time.")
+    def excludeGroup: OverSpec[T] =
+        throw new CompileTimeOnlyError("excludeGroup")

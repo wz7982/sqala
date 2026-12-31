@@ -1,6 +1,8 @@
 package sqala.test
 
+import sqala.static.compiler.*
 import sqala.static.dsl.*
+import sqala.static.dsl.given
 
 /**
  * Join clauses: every join type, chained joins, lateral sources, and the
@@ -9,11 +11,11 @@ import sqala.static.dsl.*
 class Q2_Join extends munit.FunSuite:
     import StaticFixture.*
 
-    private def optional[K <: ExprKind](e: Expr[Option[String], K]): Expr[Option[String], K] = e
+    private def optional(e: Option[String]): Option[String] = e
 
     test("an inner join prints the join condition inline"):
         assertEquals(
-            sql(from(User.join(Post).on((u, p) => u.id === p.userId)).map((u, p) => (u.name, p.title))),
+            sql(QueryCompiler.compile(from[User].join[Post].on((u, p) => u.id === p.userId).map((u, p) => (u.name, p.title)))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1",""",
@@ -26,7 +28,7 @@ class Q2_Join extends munit.FunSuite:
 
     test("outer joins print their own join keyword"):
         assertEquals(
-            sql(from(User.leftJoin(Post).on((u, p) => u.id === p.userId)).map((u, p) => (u.name, p.title))),
+            sql(QueryCompiler.compile(from[User].leftJoin[Post].on((u, p) => u.id === p.?.userId).map((u, p) => (u.name, p.?.title)))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1",""",
@@ -37,7 +39,7 @@ class Q2_Join extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(User.rightJoin(Post).on((u, p) => u.id === p.userId)).map((u, p) => (u.name, p.title))),
+            sql(QueryCompiler.compile(from[User].rightJoin[Post].on((u, p) => u.?.id === p.userId).map((u, p) => (u.?.name, p.title)))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1",""",
@@ -48,7 +50,7 @@ class Q2_Join extends munit.FunSuite:
             )
         )
         assertEquals(
-            sql(from(User.fullJoin(Post).on((u, p) => u.id === p.userId)).map((u, p) => (u.name, p.title))),
+            sql(QueryCompiler.compile(from[User].fullJoin[Post].on((u, p) => u.?.id === p.?.userId).map((u, p) => (u.?.name, p.?.title)))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1",""",
@@ -61,7 +63,7 @@ class Q2_Join extends munit.FunSuite:
 
     test("a cross join carries no condition"):
         assertEquals(
-            sql(from(User.crossJoin(Post)).map((u, p) => (u.name, p.title))),
+            sql(QueryCompiler.compile(from[User].crossJoin[Post].map((u, p) => (u.name, p.title)))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1",""",
@@ -74,7 +76,7 @@ class Q2_Join extends munit.FunSuite:
 
     test("chained joins append one clause per table"):
         assertEquals(
-            sql(from(User.join(Post).on((u, p) => u.id === p.userId).join(Wide).on((u, _, w) => u.id === w.id)).map((u, p, w) => (u.name, p.title, w.flag))),
+            sql(QueryCompiler.compile(from[User].join[Post].on((u, p) => u.id === p.userId).join[Wide].on((u, _, w) => u.id === w.id).map((u, p, w) => (u.name, p.title, w.flag)))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1",""",
@@ -89,7 +91,7 @@ class Q2_Join extends munit.FunSuite:
 
     test("a compound join condition stays in the on clause"):
         assertEquals(
-            sql(from(User.join(Post).on((u, p) => u.id === p.userId && p.viewCount > 0)).map((u, _) => u.name)),
+            sql(QueryCompiler.compile(from[User].join[Post].on((u, p) => u.id === p.userId && p.viewCount > 0).map((u, _) => u.name))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1"""",
@@ -101,7 +103,7 @@ class Q2_Join extends munit.FunSuite:
 
     test("a filter after a join becomes a where clause"):
         assertEquals(
-            sql(from(User.join(Post).on((u, p) => u.id === p.userId)).filter((u, _) => u.age > 18).map((u, _) => u.name)),
+            sql(QueryCompiler.compile(from[User].join[Post].on((u, p) => u.id === p.userId).filter((u, _) => u.age > 18).map((u, _) => u.name))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1"""",
@@ -115,7 +117,7 @@ class Q2_Join extends munit.FunSuite:
 
     test("a self join aliases the same table twice"):
         assertEquals(
-            sql(from(User.join(User).on((a, b) => a.id === b.id)).map((a, b) => (a.name, b.name))),
+            sql(QueryCompiler.compile(from[User].join[User].on((a, b) => a.id === b.id).map((a, b) => (a.name, b.name)))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1",""",
@@ -128,7 +130,7 @@ class Q2_Join extends munit.FunSuite:
 
     test("grouping after a join passes every table to the projection"):
         assertEquals(
-            sql(from(User.join(Post).on((u, p) => u.id === p.userId)).groupBy((u, _) => u.name).map((g, _, _) => (g, count()))),
+            sql(QueryCompiler.compile(from[User].join[Post].on((u, p) => u.id === p.userId).groupBy((u, _) => u.name).map((u, _) => ((u.name), count())))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1",""",
@@ -143,7 +145,7 @@ class Q2_Join extends munit.FunSuite:
 
     test("sorting after a join references the joined table"):
         assertEquals(
-            sql(from(User.join(Post).on((u, p) => u.id === p.userId)).map((u, p) => (u.name, p.viewCount)).sortBy((_, p) => p.viewCount.desc)),
+            sql(QueryCompiler.compile(from[User].join[Post].on((u, p) => u.id === p.userId).sortBy((_, p) => p.viewCount.desc).map((u, p) => (u.name, p.viewCount)))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1",""",
@@ -158,7 +160,7 @@ class Q2_Join extends munit.FunSuite:
 
     test("a lateral source may reference the left table"):
         assertEquals(
-            sql(from(User.joinLateral(u => from(Post).filter(p => p.userId === u.id).map(p => (t = p.title))).on((_, _) => true)).map((u, t) => (u.name, t.t))),
+            sql(QueryCompiler.compile(from[User].joinLateral(u => from[Post].filter(p => p.userId === u.id).map(p => (t = p.title))).on((_, _) => true).map((u, t) => (u.name, t.t)))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1",""",
@@ -178,7 +180,7 @@ class Q2_Join extends munit.FunSuite:
 
     test("a lateral source keeps its own ordering and limit"):
         assertEquals(
-            sql(from(User.joinLateral(u => from(Post).filter(p => p.userId === u.id).map(p => (t = p.title)).sortBy(p => p.viewCount.desc).take(2)).on((_, _) => true)).map((u, t) => (u.name, t.t))),
+            sql(QueryCompiler.compile(from[User].joinLateral(u => from[Post].filter(p => p.userId === u.id).sortBy(p => p.viewCount.desc).map(p => (t = p.title)).take(2)).on((_, _) => true).map((u, t) => (u.name, t.t)))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1",""",
@@ -201,7 +203,7 @@ class Q2_Join extends munit.FunSuite:
 
     test("a lateral cross join needs no condition"):
         assertEquals(
-            sql(from(User.crossJoinLateral(u => from(Post).filter(p => p.userId === u.id).map(p => (t = p.title)))).map((u, t) => (u.name, t.t))),
+            sql(QueryCompiler.compile(from[User].crossJoinLateral(u => from[Post].filter(p => p.userId === u.id).map(p => (t = p.title))).map((u, t) => (u.name, t.t)))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1",""",
@@ -221,7 +223,7 @@ class Q2_Join extends munit.FunSuite:
 
     test("a lateral left join keeps the nullable side optional"):
         assertEquals(
-            sql(from(User.leftJoinLateral(u => from(Post).filter(p => p.userId === u.id).map(p => (t = p.title))).on((_, _) => true)).map((u, t) => (u.name, t.t))),
+            sql(QueryCompiler.compile(from[User].leftJoinLateral(u => from[Post].filter(p => p.userId === u.id).map(p => (t = p.title))).on((_, _) => true).map((u, t) => (u.name, t.t)))),
             lines(
                 "SELECT",
                 """    "t1"."name" AS "c1",""",
@@ -238,17 +240,17 @@ class Q2_Join extends munit.FunSuite:
                 """    ) AS "t3" ON TRUE"""
             )
         )
-        from(User.leftJoinLateral(u => from(Post).filter(p => p.userId === u.id).map(p => (t = p.title))).on((_, _) => true)).map((_, t) => optional(t.t))
+        QueryCompiler.compile(from[User].leftJoinLateral(u => from[Post].filter(p => p.userId === u.id).map(p => (t = p.title))).on((_, _) => true).map((_, t) => (t.t: Option[String])))
 
     test("an outer join wraps the nullable side with Option"):
-        from(User.leftJoin(Post).on((u, p) => u.id === p.userId)).map((_, p) => optional(p.title))
-        from(User.rightJoin(Post).on((u, p) => u.id === p.userId)).map((u, _) => optional(u.name))
-        from(User.fullJoin(Post).on((u, p) => u.id === p.userId)).map((u, p) => (optional(u.name), optional(p.title)))
-        assert(compileErrors("from(User.join(Post).on((u, p) => u.id === p.userId)).map((u, p) => optional(p.title))").nonEmpty)
+        QueryCompiler.compile(from[User].leftJoin[Post].on((u, p) => u.id === p.?.userId).map((_, p) => (p.?.title: Option[String])))
+        QueryCompiler.compile(from[User].rightJoin[Post].on((u, p) => u.?.id === p.userId).map((u, _) => (u.?.name: Option[String])))
+        QueryCompiler.compile(from[User].fullJoin[Post].on((u, p) => u.?.id === p.?.userId).map((u, p) => ((u.?.name: Option[String]), (p.?.title: Option[String]))))
+        assert(compileErrors("QueryCompiler.compile(from[User].join[Post].on((u, p) => u.id === p.userId).map((u, p) => (p.title: Option[String])))").nonEmpty)
 
     test("a nullable join column can be defaulted"):
         assertEquals(
-            sql(from(User.leftJoin(Post).on((u, p) => u.id === p.userId)).map((_, p) => p.title.getOrElse("x"))),
+            sql(QueryCompiler.compile(from[User].leftJoin[Post].on((u, p) => u.id === p.?.userId).map((_, p) => p.map(_.title).getOrElse("x")))),
             lines(
                 "SELECT",
                 """    COALESCE("t2"."title", 'x') AS "c1"""",

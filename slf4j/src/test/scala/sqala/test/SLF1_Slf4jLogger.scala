@@ -1,12 +1,12 @@
 package sqala.test
 
-import scala.language.unsafeNulls
 import sqala.jdbc.{LogEvent, LogLevel, LogOperation}
 import sqala.slf4j.Slf4jLogger
 
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicReference
 import scala.collection.mutable.ListBuffer
+import scala.language.unsafeNulls
 
 object Slf4jStub:
     final class Recorder:

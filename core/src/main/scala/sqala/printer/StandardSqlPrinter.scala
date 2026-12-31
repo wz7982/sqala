@@ -425,6 +425,10 @@ trait StandardSqlPrinter:
                 printColumnExpr(column)
             case SqlExpr.NullLiteral =>
                 printNullLiteralExpr()
+            case SqlExpr.InlinedLiteral(typedNullLiteral: SqlExpr.TypedNullLiteral) =>
+                printInlinedTypedNullLiteralExpr(typedNullLiteral)
+            case typedNullLiteral: SqlExpr.TypedNullLiteral =>
+                printTypedNullLiteralExpr(typedNullLiteral)
             case SqlExpr.InlinedLiteral(stringLiteral: SqlExpr.StringLiteral) =>
                 printInlinedStringLiteralExpr(stringLiteral)
             case stringLiteral: SqlExpr.StringLiteral =>
@@ -580,6 +584,22 @@ trait StandardSqlPrinter:
      */
     def printNullLiteralExpr(): Unit =
         sqlBuilder.append("NULL")
+
+    /**
+     * Prints an inlined typed null literal expression.
+     */
+    def printInlinedTypedNullLiteralExpr(expr: SqlExpr.TypedNullLiteral): Unit =
+        sqlBuilder.append("CAST(")
+        printNullLiteralExpr()
+        sqlBuilder.append(" AS ")
+        printType(expr.`type`)
+        sqlBuilder.append(")")
+
+    /**
+     * Prints a typed null literal expression.
+     */
+    def printTypedNullLiteralExpr(expr: SqlExpr.TypedNullLiteral): Unit =
+        printInlinedTypedNullLiteralExpr(expr)
 
     /**
      * Prints an inlined string literal expression.

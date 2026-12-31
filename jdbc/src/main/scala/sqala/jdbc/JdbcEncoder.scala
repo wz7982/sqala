@@ -1,5 +1,6 @@
 package sqala.jdbc
 
+import sqala.ast.expr.{SqlTimeZoneMode, SqlType}
 import sqala.metadata.Json
 
 import java.sql.{PreparedStatement, Types}
@@ -16,72 +17,180 @@ import scala.annotation.{implicitAmbiguous, implicitNotFound}
 @implicitNotFound("This value cannot be converted to a JDBC parameter.")
 trait JdbcEncoder[T]:
     /**
+     * The JDBC SQL type used when encoding `None` as a typed null.
+     */
+    def jdbcType: Int =
+        Types.NULL
+
+    /**
      * Encodes `value` into the `index`‑th parameter of `stmt`.
      */
     def encode(stmt: PreparedStatement, index: Int, value: T): Unit
 
 object JdbcEncoder:
+    /**
+     * Maps an AST SQL type to the corresponding JDBC SQL type.
+     */
+    def jdbcType(sqlType: SqlType): Int =
+        sqlType match
+            case SqlType.Varchar(_) =>
+                Types.VARCHAR
+            case SqlType.Int =>
+                Types.INTEGER
+            case SqlType.Long =>
+                Types.BIGINT
+            case SqlType.Float =>
+                Types.REAL
+            case SqlType.Double =>
+                Types.DOUBLE
+            case SqlType.Decimal(_) =>
+                Types.DECIMAL
+            case SqlType.Date =>
+                Types.DATE
+            case SqlType.Timestamp(Some(SqlTimeZoneMode.With)) =>
+                Types.TIMESTAMP_WITH_TIMEZONE
+            case SqlType.Timestamp(_) =>
+                Types.TIMESTAMP
+            case SqlType.Time(Some(SqlTimeZoneMode.With)) =>
+                Types.TIME_WITH_TIMEZONE
+            case SqlType.Time(_) =>
+                Types.TIME
+            case SqlType.Json =>
+                Types.OTHER
+            case SqlType.Boolean =>
+                Types.BOOLEAN
+            case SqlType.Interval =>
+                Types.OTHER
+            case SqlType.Geometry | SqlType.Point | SqlType.LineString | SqlType.Polygon |
+                SqlType.MultiPoint | SqlType.MultiLineString | SqlType.MultiPolygon |
+                SqlType.GeometryCollection =>
+                    Types.OTHER
+            case SqlType.Array(_) =>
+                Types.ARRAY
+            case SqlType.UnsafeCustom(_) =>
+                Types.OTHER
+
+    /**
+     * Creates a typed null parameter with the given SQL type.
+     */
+    def typedNullArg(sqlType: SqlType): JdbcArg[Option[Nothing]] =
+        new JdbcArg[Option[Nothing]](
+            None,
+            new JdbcEncoder[Option[Nothing]]:
+                def encode(stmt: PreparedStatement, index: Int, value: Option[Nothing]): Unit =
+                    stmt.setNull(index, JdbcEncoder.jdbcType(sqlType))
+        )
+
+    given sqlType: JdbcEncoder[SqlType] with
+        def encode(stmt: PreparedStatement, index: Int, value: SqlType): Unit =
+            stmt.setNull(index, JdbcEncoder.jdbcType(value))
+
     given int: JdbcEncoder[Int] with
+        override def jdbcType: Int =
+            Types.INTEGER
+
         inline def encode(stmt: PreparedStatement, index: Int, value: Int): Unit =
             stmt.setInt(index, value)
 
     given long: JdbcEncoder[Long] with
+        override def jdbcType: Int =
+            Types.BIGINT
+
         inline def encode(stmt: PreparedStatement, index: Int, value: Long): Unit =
             stmt.setLong(index, value)
 
     given float: JdbcEncoder[Float] with
+        override def jdbcType: Int =
+            Types.REAL
+
         inline def encode(stmt: PreparedStatement, index: Int, value: Float): Unit =
             stmt.setFloat(index, value)
 
     given double: JdbcEncoder[Double] with
+        override def jdbcType: Int =
+            Types.DOUBLE
+
         inline def encode(stmt: PreparedStatement, index: Int, value: Double): Unit =
             stmt.setDouble(index, value)
 
     given bigDecimal: JdbcEncoder[BigDecimal] with
+        override def jdbcType: Int =
+            Types.DECIMAL
+
         inline def encode(stmt: PreparedStatement, index: Int, value: BigDecimal): Unit =
             stmt.setBigDecimal(index, value.bigDecimal)
 
     given boolean: JdbcEncoder[Boolean] with
+        override def jdbcType: Int =
+            Types.BOOLEAN
+
         inline def encode(stmt: PreparedStatement, index: Int, value: Boolean): Unit =
             stmt.setBoolean(index, value)
 
     given string: JdbcEncoder[String] with
+        override def jdbcType: Int =
+            Types.VARCHAR
+
         inline def encode(stmt: PreparedStatement, index: Int, value: String): Unit =
             stmt.setString(index, value)
 
     given localDate: JdbcEncoder[LocalDate] with
+        override def jdbcType: Int =
+            Types.DATE
+
         inline def encode(stmt: PreparedStatement, index: Int, value: LocalDate): Unit =
             stmt.setObject(index, value)
 
     given localDateTime: JdbcEncoder[LocalDateTime] with
+        override def jdbcType: Int =
+            Types.TIMESTAMP
+
         inline def encode(stmt: PreparedStatement, index: Int, value: LocalDateTime): Unit =
             stmt.setObject(index, value)
 
     given localTime: JdbcEncoder[LocalTime] with
+        override def jdbcType: Int =
+            Types.TIME
+
         inline def encode(stmt: PreparedStatement, index: Int, value: LocalTime): Unit =
             stmt.setObject(index, value)
 
     given offsetDateTime: JdbcEncoder[OffsetDateTime] with
+        override def jdbcType: Int =
+            Types.TIMESTAMP_WITH_TIMEZONE
+
         inline def encode(stmt: PreparedStatement, index: Int, value: OffsetDateTime): Unit =
             stmt.setObject(index, value)
 
     given offsetTime: JdbcEncoder[OffsetTime] with
+        override def jdbcType: Int =
+            Types.TIME_WITH_TIMEZONE
+
         inline def encode(stmt: PreparedStatement, index: Int, value: OffsetTime): Unit =
             stmt.setObject(index, value)
 
     given option[T](using e: JdbcEncoder[T]): JdbcEncoder[Option[T]] with
+        override def jdbcType: Int =
+            e.jdbcType
+
         inline def encode(stmt: PreparedStatement, index: Int, value: Option[T]): Unit =
             value match
                 case Some(v) =>
                     e.encode(stmt, index, v)
                 case None =>
-                    stmt.setNull(index, Types.NULL)
+                    stmt.setNull(index, e.jdbcType)
 
     given json: JdbcEncoder[Json] with
+        override def jdbcType: Int =
+            Types.OTHER
+
         inline def encode(stmt: PreparedStatement, index: Int, value: Json): Unit =
             stmt.setString(index, value.value)
 
     given array[T](using e: JdbcArrayItemEncoder[T]): JdbcEncoder[Array[T]] with
+        override def jdbcType: Int =
+            Types.ARRAY
+
         inline def encode(stmt: PreparedStatement, index: Int, value: Array[T]): Unit =
             val elements = value.map(item => e.toJdbcValue(item).asInstanceOf[AnyRef])
             val array = stmt.getConnection.createArrayOf(e.typeName, elements)

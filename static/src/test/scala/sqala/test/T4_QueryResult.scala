@@ -1,6 +1,8 @@
 package sqala.test
 
+import sqala.static.compiler.*
 import sqala.static.dsl.*
+import sqala.static.dsl.given
 import sqala.test.StaticFixture.expect
 
 /**
@@ -11,70 +13,75 @@ import sqala.test.StaticFixture.expect
  */
 class T4_QueryResult extends munit.FunSuite:
     test("a scalar subquery used as a value becomes optional"):
-        from(User).map(u => expect[Option[Int]](from(Post).filter(p => p.userId === u.id).map(p => max(p.viewCount)).asExpr))
-        from(User).map(u => expect[Option[Int]](from(Post).filter(p => p.userId === u.id).map(p => p.viewCount).take(1).asExpr))
-        from(Wide).map(_ => expect[Option[Long]](from(Wide).map(x => x.score).take(1).asExpr))
-        from(User).map(u => expect[Option[String]](from(Post).filter(p => p.userId === u.id).map(p => p.title).take(1).asExpr))
+        QueryCompiler.compile(from[User].map(u => (from[Post].filter(p => p.userId === u.id).map(p => max(p.viewCount)).asExpr: Option[Int])))
+        QueryCompiler.compile(from[User].map(u => (from[Post].filter(p => p.userId === u.id).map(p => p.viewCount).take(1).asExpr: Option[Int])))
+        QueryCompiler.compile(from[Wide].map(_ => (from[Wide].map(x => x.score).take(1).asExpr: Option[Long])))
+        QueryCompiler.compile(from[User].map(u => (from[Post].filter(p => p.userId === u.id).map(p => p.title).take(1).asExpr: Option[String])))
 
     test("a named projection used as a table source keeps its column types"):
-        from(from(User).map(u => (id = u.id, name = u.name))).map(t => expect[Int](t.id))
-        from(from(User).map(u => (id = u.id, name = u.name))).map(t => expect[String](t.name))
-        from(from(Wide).map(w => (score = w.score))).map(t => expect[Option[Long]](t.score))
-        from(from(Nums).map(n => (v = n.i + n.l))).map(t => expect[Long](t.v))
-        from(from(Nums).map(n => (v = coalesce(n.oi, 0)))).map(t => expect[Int](t.v))
+        QueryCompiler.compile(from(from[User].map(u => (id = u.id, name = u.name))).map(t => (t.id: Int)))
+        QueryCompiler.compile(from(from[User].map(u => (id = u.id, name = u.name))).map(t => (t.name: String)))
+        QueryCompiler.compile(from(from[Wide].map(w => (score = w.score))).map(t => (t.score: Option[Long])))
+        QueryCompiler.compile(from(from[Nums].map(n => (v = n.i + n.l))).map(t => (t.v: Long)))
+        QueryCompiler.compile(from(from[Nums].map(n => (v = n.oi.getOrElse(0)))).map(t => (t.v: Int)))
 
     test("a single field projection keeps its field name as a table source"):
-        from(from(User).map(u => (name = u.name))).map(t => expect[String](t.name))
+        QueryCompiler.compile(from(from[User].map(u => (name = u.name))).map(t => (t.name: String)))
 
     test("a set operation widens column by column"):
-        from(from(Nums).map(n => (v = n.i)).union(from(Nums).map(n => (v = n.l)))).map(t => expect[Long](t.v))
-        from(from(Nums).map(n => (v = n.i)).union(from(Nums).map(n => (v = n.bd)))).map(t => expect[BigDecimal](t.v))
-        from(from(Nums).map(n => (v = n.i)).union(from(Nums).map(n => (v = n.oi)))).map(t => expect[Option[Int]](t.v))
-        from(from(Nums).map(n => (a = n.i, b = n.f)).union(from(Nums).map(n => (a = n.l, b = n.d))))
-            .map(t => (expect[Long](t.a), expect[Double](t.b)))
+        QueryCompiler.compile(from(from[Nums].map(n => (v = n.i)).union(from[Nums].map(n => (v = n.l)))).map(t => (t.v: Long)))
+        QueryCompiler.compile(from(from[Nums].map(n => (v = n.i)).union(from[Nums].map(n => (v = n.bd)))).map(t => (t.v: BigDecimal)))
+        QueryCompiler.compile(from(from[Nums].map(n => (v = n.i)).union(from[Nums].map(n => (v = n.oi)))).map(t => (t.v: Option[Int])))
+        QueryCompiler.compile(from(from[Nums].map(n => (a = n.i, b = n.f)).union(from[Nums].map(n => (a = n.l, b = n.d))))
+            .map(t => ((t.a: Long), (t.b: Double)))
+        )
 
     test("an outer join makes the nullable side optional"):
-        from(User.leftJoin(Post).on((u, p) => u.id === p.userId)).map((_, p) => expect[Option[String]](p.title))
-        from(User.leftJoin(Post).on((u, p) => u.id === p.userId)).map((u, _) => expect[Int](u.id))
-        from(User.rightJoin(Post).on((u, p) => u.id === p.userId)).map((u, _) => expect[Option[Int]](u.id))
-        from(User.fullJoin(Post).on((u, p) => u.id === p.userId)).map((u, p) => (expect[Option[Int]](u.id), expect[Option[String]](p.title)))
-        from(User.join(Post).on((u, p) => u.id === p.userId)).map((_, p) => expect[String](p.title))
+        QueryCompiler.compile(from[User].leftJoin[Post].on((u, p) => u.id === p.?.userId).map((_, p) => (p.?.title: Option[String])))
+        QueryCompiler.compile(from[User].leftJoin[Post].on((u, p) => u.id === p.?.userId).map((u, _) => (u.id: Int)))
+        QueryCompiler.compile(from[User].rightJoin[Post].on((u, p) => u.?.id === p.userId).map((u, _) => (u.?.id: Option[Int])))
+        QueryCompiler.compile(from[User].fullJoin[Post].on((u, p) => u.?.id === p.?.userId).map((u, p) => ((u.?.id: Option[Int]), (p.?.title: Option[String]))))
+        QueryCompiler.compile(from[User].join[Post].on((u, p) => u.id === p.userId).map((_, p) => (p.title: String)))
 
     test("an outer join keeps an already optional column single-wrapped"):
-        from(Wide.leftJoin(Wide).on((a, b) => a.id === b.id)).map((_, b) => expect[Option[Long]](b.score))
+        QueryCompiler.compile(from[Wide].leftJoin[Wide].on((a, b) => a.id === b.?.id).map((_, b) => (b.?.score: Option[Long])))
 
     test("a grouping key keeps its type and aggregates stay optional"):
-        from(Post).groupBy(p => p.userId).map((g, _) => expect[Int](g))
-        from(Post).groupBy(p => p.userId).map((_, _) => expect[Long](count()))
-        from(Post).groupBy(p => p.userId).map((_, p) => expect[Option[BigDecimal]](sum(p.viewCount)))
-        from(Post).groupBy(p => p.userId).map((_, p) => expect[Option[Int]](max(p.viewCount)))
-        from(Post).groupBy(p => (cid = p.userId)).map((g, _) => expect[Int](g.cid))
+        QueryCompiler.compile(from[Post].groupBy(p => p.userId).map(p => ((p.userId): Int)))
+        QueryCompiler.compile(from[Post].groupBy(p => p.userId).map(p => (count(): Long)))
+        QueryCompiler.compile(from[Post].groupBy(p => p.userId).map(p => (sum(p.viewCount): Option[BigDecimal])))
+        QueryCompiler.compile(from[Post].groupBy(p => p.userId).map(p => (max(p.viewCount): Option[Int])))
+        QueryCompiler.compile(from[Post].groupBy(p => (cid = p.userId)).map(p => ((p.userId): Int)))
 
     test("the recursive level counter is an int"):
-        from(Node).connectBy((n, prior) => n.parentId === prior.id).startWith(n => n.parentId.isEmpty)
-            .map((_, l) => expect[Int](l))
-        from(Node).connectBy((n, prior) => n.parentId === prior.id).startWith(n => n.parentId.isEmpty)
-            .map((_, l) => expect[Int](l + 1))
+        QueryCompiler.compile(from[Node].connectBy((n, prior) => n.parentId === prior.id).startWith(n => n.parentId.isEmpty)
+            .map((_, l) => (l: Int))
+        )
+        QueryCompiler.compile(from[Node].connectBy((n, prior) => n.parentId === prior.id).startWith(n => n.parentId.isEmpty)
+            .map((_, l) => (l + 1: Int))
+        )
 
     test("a quantified or existence test yields a boolean"):
-        from(User).map(u => expect[Boolean](exists(from(Post).filter(p => p.userId === u.id).map(p => p.id))))
-        from(User).map(u => expect[Boolean](u.id.in(from(Post).map(p => p.userId))))
-        from(User).map(u => expect[Boolean](u.id === any(from(Post).map(p => p.userId))))
-        from(User).map(u => expect[Boolean](u.id > all(from(Post).map(p => p.userId))))
-        from(User).map(u => expect[Boolean](u.id.in(List(1, 2, 3))))
+        QueryCompiler.compile(from[User].map(u => (exists(from[Post].filter(p => p.userId === u.id).map(p => p.id)): Boolean)))
+        QueryCompiler.compile(from[User].map(u => (u.id.in(from[Post].map(p => p.userId)): Boolean)))
+        QueryCompiler.compile(from[User].map(u => (u.id === any(from[Post].map(p => p.userId)): Boolean)))
+        QueryCompiler.compile(from[User].map(u => (u.id > all(from[Post].map(p => p.userId)): Boolean)))
+        QueryCompiler.compile(from[User].map(u => (u.id.in(List(1, 2, 3)): Boolean)))
 
     test("an optional operand makes a quantified test optional"):
-        from(Wide).map(w => expect[Option[Boolean]](w.score.in(from(Nums).map(n => n.oi))))
-        from(Wide).map(w => expect[Option[Boolean]](w.score === any(from(Nums).map(n => n.oi))))
-        from(Wide).map(w => expect[Option[Boolean]](w.score.in(List(1L, 2L))))
+        QueryCompiler.compile(from[Wide].map(w => (w.score.in(from[Nums].map(n => n.oi)): Option[Boolean])))
+        QueryCompiler.compile(from[Wide].map(w => (w.score === any(from[Nums].map(n => n.oi)): Option[Boolean])))
+        QueryCompiler.compile(from[Wide].map(w => (w.score.in(List(1L, 2L)): Option[Boolean])))
 
     test("a lateral join keeps the projected column types"):
-        from(User.joinLateral(u => from(Post).filter(p => p.userId === u.id).map(p => (t = p.title))).on((_, _) => true))
-            .map((_, p) => expect[String](p.t))
-        from(User.leftJoinLateral(u => from(Post).filter(p => p.userId === u.id).map(p => (t = p.title))).on((_, _) => true))
-            .map((_, p) => expect[Option[String]](p.t))
+        QueryCompiler.compile(from[User].joinLateral(u => from[Post].filter(p => p.userId === u.id).map(p => (t = p.title))).on((_, _) => true)
+            .map((_, p) => (p.t: String))
+        )
+        QueryCompiler.compile(from[User].leftJoinLateral(u => from[Post].filter(p => p.userId === u.id).map(p => (t = p.title))).on((_, _) => true)
+            .map((_, p) => (p.t: Option[String]))
+        )
 
     test("projection modifiers keep the result type"):
-        from(User).mapDistinct(u => expect[String](u.name))
-        from(User).map(u => expect[Int](u.id)).sortBy(u => u.id).take(10).drop(5)
-        from(Nums).map(n => expect[Option[BigDecimal]](sum(n.i).filter(n.i > 0)))
+        QueryCompiler.compile(from[User].mapDistinct(u => (u.name: String)))
+        QueryCompiler.compile(from[User].map(u => (u.id: Int)).sortBy(x => x).take(10).drop(5))
+        QueryCompiler.compile(from[Nums].map(n => (sum(n.i).filter(n.i > 0): Option[BigDecimal])))

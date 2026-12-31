@@ -96,4 +96,4 @@ extension (sc: StringContext)
      * }}}
      */
     inline def sql(inline args: Any*): NativeSql =
-        ${ NativeSqlMacro.build('sc, 'args) }
+        ${ NativeSqlDerivation.build('sc, 'args) }

@@ -1,66 +1,116 @@
 package sqala.test
 
+import sqala.static.compiler.*
 import sqala.static.dsl.*
+import sqala.static.dsl.given
 import sqala.test.StaticFixture.*
 
 /**
- * Real-scenario checks that the implicitNotFound annotations surface
+ * Real-scenario checks that conversion and semantic messages surface
  * through the public DSL: projecting, filtering, sorting, grouping or
- * joining an unsupported value must report the conversion message of
- * the outermost conversion type class.
+ * joining an unsupported value must report a clear diagnostic instead
+ * of raw implicit noise.
  */
 class A12_RealScenarioMessages extends munit.FunSuite:
     private def check(errors: String, msg: String): Unit =
-        assert(errors.contains(msg), s"expected message: $msg")
+        assert(errors.contains(msg), s"expected message: $msg, got:\n$errors")
 
     test("map rejects unsupported projections with the projection message"):
-        check(compileErrors("from(User).map(u => new Thread)"), "This value cannot be converted to a projection expression.")
-        check(compileErrors("from(User).map(u => (u.id, new Thread))"), "This value cannot be converted to a projection expression.")
-        check(compileErrors("from(User).mapDistinct(u => new Thread)"), "This value cannot be converted to a projection expression.")
+        check(
+            compileErrors("QueryCompiler.compile(from[User].map(u => new Thread))"),
+            "Expression of type java.lang.Thread cannot be converted to a SQL value for `map`"
+        )
+        check(
+            compileErrors("QueryCompiler.compile(from[User].map(u => (u.id, new Thread)))"),
+            "Tuple expression of type scala.Tuple2[scala.Int, java.lang.Thread] cannot be converted to SQL values for `map`"
+        )
+        check(
+            compileErrors("QueryCompiler.compile(from[User].mapDistinct(u => new Thread))"),
+            "Expression of type java.lang.Thread cannot be converted to a SQL value for `mapDistinct`"
+        )
 
-    test("mapDistinct rejects bare values with the TransformKind message"):
-        check(compileErrors("from(User).mapDistinct(u => 1)"), "This value cannot be converted to an expression.")
+    test("mapDistinct accepts bare scalar projections"):
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].mapDistinct(u => 1))"), "")
 
     test("filter, having and on reject unsupported predicates with the expression message"):
-        check(compileErrors("from(User).filter(u => new Thread)"), "This value cannot be converted to a query expression.")
-        check(compileErrors("from(User).groupBy(u => u.id).having((g, u) => new Thread)"), "This value cannot be converted to a query expression.")
-        check(compileErrors("from(User.join(Post).on((u, p) => new Thread))"), "This value cannot be converted to a query expression.")
+        check(
+            compileErrors("QueryCompiler.compile(from[User].filter(u => new Thread))"),
+            "Type Thread cannot be converted to SQL boolean."
+        )
+        check(
+            compileErrors("QueryCompiler.compile(from[User].groupBy(u => u.id).having(u => new Thread).map(u => count()))"),
+            "Type Thread cannot be converted to SQL boolean."
+        )
+        check(
+            compileErrors("QueryCompiler.compile(from[User].join[Post].on((u, p) => new Thread))"),
+            "Type Thread cannot be converted to SQL boolean."
+        )
 
     test("comparison rejects unsupported operands with the comparison message"):
-        check(compileErrors("from(User).filter(u => u.id === new Thread)"), "This value cannot be converted to a comparison operand.")
+        check(
+            compileErrors("QueryCompiler.compile(from[User].filter(u => u.id === new Thread))"),
+            "Cannot compare types Int and Thread"
+        )
 
     test("sortBy rejects unsupported keys with the sort message"):
-        check(compileErrors("from(User).sortBy(u => new Thread)"), "This value cannot be converted to a sort expression.")
-        check(compileErrors("from(User).mapDistinct(u => u.id).sortBy(x => new Thread)"), "This value cannot be converted to a sort expression.")
-        check(compileErrors("from(User).groupBy(u => u.id).map((g, u) => (g, count())).sortBy((g, u) => new Thread)"), "This value cannot be converted to a sort expression.")
-        check(compileErrors("from(User).map(u => count().over(sortBy(new Thread)))"), "This value cannot be converted to a sort expression.")
+        check(
+            compileErrors("QueryCompiler.compile(from[User].sortBy(u => new Thread))"),
+            "Expression of type java.lang.Thread cannot be converted to a SQL value for `sortBy`"
+        )
+        check(
+            compileErrors("QueryCompiler.compile(from[User].mapDistinct(u => u.id).sortBy(x => new Thread))"),
+            "Expression of type java.lang.Thread cannot be converted to a SQL value for `sortBy`"
+        )
+        check(
+            compileErrors("QueryCompiler.compile(from[User].groupBy(u => u.id).sortBy(u => new Thread).map(u => count()))"),
+            "Expression of type java.lang.Thread cannot be converted to a SQL value for `sortBy`"
+        )
+        check(
+            compileErrors("QueryCompiler.compile(from[User].map(u => count().over(sortBy(new Thread))))"),
+            "Expression of type java.lang.Thread cannot be converted to a SQL value"
+        )
 
     test("groupBy rejects unsupported keys with the grouping message"):
-        check(compileErrors("from(User).groupBy(u => new Thread)"), "This value cannot be converted to a grouping expression.")
+        check(
+            compileErrors("QueryCompiler.compile(from[User].groupBy(u => new Thread).map(u => count()))"),
+            "Expression of type java.lang.Thread cannot be converted to a SQL value for `groupBy`"
+        )
 
     test("partitionBy rejects unsupported keys with the partition message"):
-        check(compileErrors("from(User).map(u => count().over(partitionBy(new Thread)))"), "This value cannot be converted to a partition expression.")
+        check(
+            compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(new Thread))))"),
+            "Expression of type java.lang.Thread cannot be converted to a SQL value"
+        )
 
     test("from and joins reject unsupported sources with the table message"):
-        check(compileErrors("from(new Thread)"), "This value cannot be converted to a table.")
-        check(compileErrors("from(User.join(new Thread))"), "This value cannot be converted to a table.")
-        check(compileErrors("from(User.leftJoin(new Thread))"), "This value cannot be converted to a table.")
+        check(
+            compileErrors("QueryCompiler.compile(from(new Thread))"),
+            "Type Thread cannot be converted to a table."
+        )
+        check(
+            compileErrors("QueryCompiler.compile(from[User].join(new Thread))"),
+            "Type Thread cannot be converted to a table."
+        )
+        check(
+            compileErrors("QueryCompiler.compile(from[User].leftJoin(new Thread))"),
+            "Type Thread cannot be converted to a table."
+        )
 
     test("supported projections compile and print"):
-        assert(sql(from(User).map(u => u.id)).contains("SELECT"))
+        assert(sql(QueryCompiler.compile(from[User].map(u => u.id))).contains("SELECT"))
 
     test("unsupported sources abort the metadata macro without a stack trace"):
-        assert(!compileErrors("from(new Thread)").contains("NoSuchElementException"))
-        assert(!compileErrors("from(User.join(new Thread))").contains("NoSuchElementException"))
-        assert(!compileErrors("from(User.leftJoin(new Thread))").contains("NoSuchElementException"))
+        assert(!compileErrors("QueryCompiler.compile(from(new Thread))").contains("NoSuchElementException"))
+        assert(!compileErrors("QueryCompiler.compile(from[User].join(new Thread))").contains("NoSuchElementException"))
+        assert(!compileErrors("QueryCompiler.compile(from[User].leftJoin(new Thread))").contains("NoSuchElementException"))
 
-    test("cascade failures report the invalid-expression message instead of raw implicit noise"):
-        val compare = compileErrors("from(User).filter(u => u.id === new Thread)")
-        assert(compare.contains("This is not a valid expression."))
+    test("cascade failures report conversion messages instead of raw implicit noise"):
+        val compare = compileErrors("QueryCompiler.compile(from[User].filter(u => u.id === new Thread))")
+        check(compare, "Cannot compare types Int and Thread")
         assert(!compare.contains("No given instance"))
-        val partition = compileErrors("from(User).map(u => count().over(partitionBy(new Thread)))")
-        assert(partition.contains("This is not a valid expression."))
+        val partition = compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(new Thread))))")
+        check(partition, "Expression of type java.lang.Thread cannot be converted to a SQL value")
         assert(!partition.contains("No given instance"))
-        val overSort = compileErrors("from(User).map(u => count().over(sortBy(new Thread)))")
-        assert(overSort.contains("This is not a valid expression."))
+        val overSort = compileErrors("QueryCompiler.compile(from[User].map(u => count().over(sortBy(new Thread))))")
+        check(overSort, "Expression of type java.lang.Thread cannot be converted to a SQL value")
         assert(!overSort.contains("No given instance"))

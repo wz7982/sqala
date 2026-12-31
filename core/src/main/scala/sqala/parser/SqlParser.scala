@@ -544,7 +544,8 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
         expectKeyword("AS")
         val target = parseType()
         expectSymbol(")")
-        SqlExpr.Cast(expr, target)
+        if expr == SqlExpr.NullLiteral then SqlExpr.TypedNullLiteral(target)
+        else SqlExpr.Cast(expr, target)
 
     private def parseExists(): SqlExpr =
         advance()
@@ -1447,7 +1448,8 @@ final class SqlParser(source: String, tokens: Vector[TokenPosition]):
         val field =
             if consumeKeyword("TO") then SqlIntervalField.To(start, parseTimeUnit())
             else SqlIntervalField.Single(start)
-        try LiteralValidator.validateInterval(value, field)
+        try
+            LiteralValidator.validateInterval(value, field)
         catch
             case e: LiteralValidationException =>
                 throw errorAt(s"Invalid INTERVAL literal: ${e.reason}", literalPosition)

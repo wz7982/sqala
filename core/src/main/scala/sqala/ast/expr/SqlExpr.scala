@@ -30,6 +30,13 @@ enum SqlExpr(val precedence: Int = 100):
     case NullLiteral
 
     /**
+     * A `NULL` literal with an explicit SQL type.
+     *
+     * Renders as `CAST(NULL AS type)`.
+     */
+    case TypedNullLiteral(`type`: SqlType)
+
+    /**
      * A string literal, rendered with proper escaping.
      *
      * Renders as `'value'`.
@@ -68,9 +75,12 @@ enum SqlExpr(val precedence: Int = 100):
      * A literal inlined in its standard SQL form.
      *
      * Renders as the standard form of the wrapped literal, e.g. `'value'`,
-     * `42`, `TRUE`, `DATE '2023-01-01'`, or `INTERVAL 'value' field`.
+     * `42`, `TRUE`, `DATE '2023-01-01'`, `INTERVAL 'value' field`, or
+     * `CAST(NULL AS type)`.
      */
-    case InlinedLiteral(literal: StringLiteral | NumberLiteral[?] | BooleanLiteral | TimeLiteral | IntervalLiteral)
+    case InlinedLiteral(
+        literal: StringLiteral | NumberLiteral[?] | BooleanLiteral | TimeLiteral | IntervalLiteral | TypedNullLiteral
+    )
 
     /**
      * A parenthesized tuple of expressions.

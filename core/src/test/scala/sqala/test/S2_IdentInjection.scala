@@ -66,8 +66,11 @@ class S2_IdentInjection extends munit.FunSuite:
             p.printQuery(mk(e))
             val out = p.sql
             val ast =
-                try SqlParser.parseQuery(out)
-                catch case ex: Throwable => fail(s"$pos payload [${show(e)}] failed to re-parse:\n$out", ex)
+                try
+                    SqlParser.parseQuery(out)
+                catch
+                    case ex: Throwable =>
+                        fail(s"$pos payload [${show(e)}] failed to re-parse:\n$out", ex)
             val p2 = new PostgresqlPrinter(true)
             p2.printQuery(ast)
             assertEquals(p2.sql, out, s"$pos payload [${show(e)}]")
@@ -105,7 +108,11 @@ class S2_IdentInjection extends munit.FunSuite:
         for (tag, mk, lq, rq) <- checked; (pos, mkq) <- positions; e <- evil do
             val p = mk()
             val out =
-                try { p.printQuery(mkq(e)); p.sql }
-                catch case _: PrintException => ""
+                try
+                    p.printQuery(mkq(e))
+                    p.sql
+                catch
+                    case _: PrintException =>
+                        ""
             if out.nonEmpty then
                 assertNoIdentLeak(out, lq, rq, s"$tag $pos payload [${show(e)}]")

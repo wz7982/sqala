@@ -1,13 +1,13 @@
 package sqala.jdbc
 
-import sqala.ast.expr.{SqlBinaryOperator, SqlExpr}
-import sqala.ast.order.SqlOrdering
+import sqala.ast.expr.{SqlBinaryOperator, SqlExpr, SqlInRightOperand}
+import sqala.ast.order.{SqlOrdering, SqlOrderingItem}
 import sqala.ast.quantifier.SqlQuantifier
-import sqala.ir.*
-import sqala.metadata.{AsSqlExpr, TableMacroImpl}
-import sqala.static.dsl.*
+import sqala.ast.statement.{SqlQuery, SqlSelectItem}
+import sqala.ast.table.{SqlTable, SqlTableAlias}
+import sqala.metadata.AsSqlExpr
+import sqala.static.compiler.CompilerMetadata
 import sqala.static.dsl.statement.query.SelectQuery
-import sqala.static.dsl.table.Table
 import sqala.util.NonEmptyList
 
 import scala.collection.mutable.ListBuffer
@@ -51,7 +51,7 @@ trait Repository[T, N <: String]:
     type R
 
     /** Builds the filtered select, usable with any query operation. */
-    def query(args: Args): SelectQuery[Table[T, Column, 1], EmptyTuple, 1, ManyRows]
+    def query(args: Args): SelectQuery[T]
 
     /** Executes the query with the mode's result shape. */
     def run(db: JdbcContext, args: Args)(using
@@ -69,11 +69,11 @@ object Repository:
         ${ derivedImpl[T, N] }
 
     /** OR of ANDs, dropping skipped (None) conditions and empty groups. */
-    private def combine(groups: List[List[Option[IrExpr]]]): Option[IrExpr] =
+    private def combine(groups: List[List[Option[SqlExpr]]]): Option[SqlExpr] =
         groups
-            .map(_.flatten.reduceOption((left, right) => IrExpr.Binary(left, SqlBinaryOperator.And, right)))
+            .map(_.flatten.reduceOption((left, right) => SqlExpr.Binary(left, SqlBinaryOperator.And, right)))
             .flatten
-            .reduceOption((left, right) => IrExpr.Binary(left, SqlBinaryOperator.Or, right))
+            .reduceOption((left, right) => SqlExpr.Binary(left, SqlBinaryOperator.Or, right))
 
     private case class Condition(field: String, operator: String)
 
@@ -117,8 +117,10 @@ object Repository:
         val entitySymbol = TypeRepr.of[T].typeSymbol
         val fields = entitySymbol.caseFields.map(_.name)
         val typeByField = entitySymbol.caseFields.map(field => field.name -> TypeRepr.of[T].memberType(field)).toMap
-        val metaData = TableMacroImpl.tableMetaDataMacro[T]
-        val columnByField = metaData.fields.toList.zip(metaData.columns.toList).toMap
+        val metadata = new CompilerMetadata(using q) {}
+        val schema = metadata.tableSchema[T]
+        val tableName = schema.tableName
+        val columnByField = schema.fields.toList.zip(schema.columns.toList).toMap
 
         def capitalized(field: String): String = field.head.toUpper.toString + field.tail
         def isUpperAt(text: String, index: Int): Boolean = index < text.length && text(index).isUpper
@@ -238,8 +240,6 @@ object Repository:
             case "count" => TypeRepr.of[Long]
             case _ => TypeRepr.of[Boolean]
 
-        val metadataExpression = TableMacroImpl.tableMetaData[T]
-
         argumentType.asType match
             case '[args] =>
                 resultType.asType match
@@ -268,6 +268,11 @@ object Repository:
                             val index = slotIndex
                             slotIndex += argumentCount
                             val columnName = Expr(columnByField(condition.field))
+                            val columnExpr: Expr[SqlExpr] =
+                                '{ SqlExpr.Column(Some("t1"), $columnName) }
+                            val notIn = Expr(condition.operator == "NotIn")
+                            val notBetween = Expr(condition.operator == "NotBetween")
+                            val notLike = Expr(condition.operator == "NotLike")
                             typeByField(condition.field).asType match
                                 case '[Option[t]] =>
                                     val asSqlExpr = Expr.summon[AsSqlExpr[t]].getOrElse(report.errorAndAbort("This value cannot be converted to an SQL expression."))
@@ -280,22 +285,27 @@ object Repository:
                                         case _ => '{ SqlBinaryOperator.Equal }
                                     kind match
                                         case "nullary" =>
-                                            '{ (table: IrTable, _: args) =>
-                                                Some(IrExpr.Binary(IrExpr.Column(Some(table), $columnName), SqlBinaryOperator.Is(${Expr(condition.operator == "IsNotNull")}), IrExpr.Native(SqlExpr.NullLiteral)))
+                                            '{ (_: args) =>
+                                                Some(SqlExpr.Binary($columnExpr, SqlBinaryOperator.Is(${Expr(condition.operator == "IsNotNull")}), SqlExpr.NullLiteral))
                                             }
                                         case "seq" =>
                                             val values = argumentFunction(index).asExprOf[args => Option[Seq[t]]]
-                                            '{ (table: IrTable, args: args) =>
+                                            val expr = asSqlExpr
+                                            '{ (args: args) =>
                                                 $values(args).map(sequence =>
-                                                    if sequence.isEmpty then IrExpr.Native(SqlExpr.InlinedLiteral(SqlExpr.BooleanLiteral(${Expr(condition.operator == "NotIn")})))
-                                                    else IrExpr.In(IrExpr.Column(Some(table), $columnName), IrInRightOperand.Values(sequence.map(value => IrExpr.Native($asSqlExpr.asSqlExpr(value, false))).toList), ${Expr(condition.operator == "NotIn")})
+                                                    if sequence.isEmpty then
+                                                        SqlExpr.InlinedLiteral(SqlExpr.BooleanLiteral($notIn))
+                                                    else
+                                                        val items = sequence.map(value => $expr.asSqlExpr(value, false)).toList
+                                                        SqlExpr.In($columnExpr, SqlInRightOperand.Values(new NonEmptyList[SqlExpr](items.head, items.tail)), $notIn)
                                                 )
                                             }
                                         case "pair" =>
                                             val pair = argumentFunction(index).asExprOf[args => Option[(t, t)]]
-                                            '{ (table: IrTable, args: args) =>
+                                            val expr = asSqlExpr
+                                            '{ (args: args) =>
                                                 $pair(args).map((start, end) =>
-                                                    IrExpr.Between(IrExpr.Column(Some(table), $columnName), IrExpr.Native($asSqlExpr.asSqlExpr(start, false)), IrExpr.Native($asSqlExpr.asSqlExpr(end, false)), ${Expr(condition.operator == "NotBetween")})
+                                                    SqlExpr.Between($columnExpr, $expr.asSqlExpr(start, false), $expr.asSqlExpr(end, false), $notBetween)
                                                 )
                                             }
                                         case _ =>
@@ -303,13 +313,18 @@ object Repository:
                                                 val value = argumentFunction(index).asExprOf[args => Option[String]]
                                                 val stringExpr = Expr.summon[AsSqlExpr[String]].getOrElse(report.errorAndAbort("This value cannot be converted to an SQL expression."))
                                                 val pattern = patternFunction(condition.operator)
-                                                '{ (table: IrTable, args: args) =>
-                                                    $value(args).map(text => IrExpr.Like(IrExpr.Column(Some(table), $columnName), IrExpr.Native($stringExpr.asSqlExpr($pattern(text), false)), ${Expr(condition.operator == "NotLike")}))
+                                                '{ (args: args) =>
+                                                    $value(args).map(text =>
+                                                        SqlExpr.Like($columnExpr, $stringExpr.asSqlExpr($pattern(text), false), None, $notLike)
+                                                    )
                                                 }
                                             else
                                                 val value = argumentFunction(index).asExprOf[args => Option[t]]
-                                                '{ (table: IrTable, args: args) =>
-                                                    $value(args).map(element => IrExpr.Binary(IrExpr.Column(Some(table), $columnName), $comparisonOperator, IrExpr.Native($asSqlExpr.asSqlExpr(element, false))))
+                                                val expr = asSqlExpr
+                                                '{ (args: args) =>
+                                                    $value(args).map(element =>
+                                                        SqlExpr.Binary($columnExpr, $comparisonOperator, $expr.asSqlExpr(element, false))
+                                                    )
                                                 }
                                 case '[t] =>
                                     val asSqlExpr = Expr.summon[AsSqlExpr[t]].getOrElse(report.errorAndAbort("This value cannot be converted to an SQL expression."))
@@ -322,68 +337,80 @@ object Repository:
                                         case _ => '{ SqlBinaryOperator.Equal }
                                     kind match
                                         case "nullary" =>
-                                            '{ (table: IrTable, _: args) =>
-                                                Some(IrExpr.Binary(IrExpr.Column(Some(table), $columnName), SqlBinaryOperator.Is(${Expr(condition.operator == "IsNotNull")}), IrExpr.Native(SqlExpr.NullLiteral)))
+                                            '{ (_: args) =>
+                                                Some(SqlExpr.Binary($columnExpr, SqlBinaryOperator.Is(${Expr(condition.operator == "IsNotNull")}), SqlExpr.NullLiteral))
                                             }
                                         case "seq" =>
                                             val values = argumentFunction(index).asExprOf[args => Seq[t]]
-                                            '{ (table: IrTable, args: args) =>
+                                            val expr = asSqlExpr
+                                            '{ (args: args) =>
                                                 val sequence = $values(args)
                                                 Some(
-                                                    if sequence.isEmpty then IrExpr.Native(SqlExpr.InlinedLiteral(SqlExpr.BooleanLiteral(${Expr(condition.operator == "NotIn")})))
-                                                    else IrExpr.In(IrExpr.Column(Some(table), $columnName), IrInRightOperand.Values(sequence.map(value => IrExpr.Native($asSqlExpr.asSqlExpr(value, false))).toList), ${Expr(condition.operator == "NotIn")})
+                                                    if sequence.isEmpty then
+                                                        SqlExpr.InlinedLiteral(SqlExpr.BooleanLiteral($notIn))
+                                                    else
+                                                        val items = sequence.map(value => $expr.asSqlExpr(value, false)).toList
+                                                        SqlExpr.In($columnExpr, SqlInRightOperand.Values(new NonEmptyList[SqlExpr](items.head, items.tail)), $notIn)
                                                 )
                                             }
                                         case "pair" =>
                                             val start = argumentFunction(index).asExprOf[args => t]
                                             val end = argumentFunction(index + 1).asExprOf[args => t]
-                                            '{ (table: IrTable, args: args) =>
-                                                Some(IrExpr.Between(IrExpr.Column(Some(table), $columnName), IrExpr.Native($asSqlExpr.asSqlExpr($start(args), false)), IrExpr.Native($asSqlExpr.asSqlExpr($end(args), false)), ${Expr(condition.operator == "NotBetween")}))
+                                            val expr = asSqlExpr
+                                            '{ (args: args) =>
+                                                Some(SqlExpr.Between($columnExpr, $expr.asSqlExpr($start(args), false), $expr.asSqlExpr($end(args), false), $notBetween))
                                             }
                                         case _ =>
                                             if likeOperators.contains(condition.operator) then
                                                 val value = argumentFunction(index).asExprOf[args => String]
                                                 val stringExpr = Expr.summon[AsSqlExpr[String]].getOrElse(report.errorAndAbort("This value cannot be converted to an SQL expression."))
                                                 val pattern = patternFunction(condition.operator)
-                                                '{ (table: IrTable, args: args) =>
-                                                    Some(IrExpr.Like(IrExpr.Column(Some(table), $columnName), IrExpr.Native($stringExpr.asSqlExpr($pattern($value(args)), false)), ${Expr(condition.operator == "NotLike")}))
+                                                '{ (args: args) =>
+                                                    Some(SqlExpr.Like($columnExpr, $stringExpr.asSqlExpr($pattern($value(args)), false), None, $notLike))
                                                 }
                                             else
                                                 val value = argumentFunction(index).asExprOf[args => t]
-                                                '{ (table: IrTable, args: args) =>
-                                                    Some(IrExpr.Binary(IrExpr.Column(Some(table), $columnName), $comparisonOperator, IrExpr.Native($asSqlExpr.asSqlExpr($value(args), false))))
+                                                val expr = asSqlExpr
+                                                '{ (args: args) =>
+                                                    Some(SqlExpr.Binary($columnExpr, $comparisonOperator, $expr.asSqlExpr($value(args), false)))
                                                 }
 
                         val functionIterator = conditionFunctions.iterator
-                        val conditionsFunction = '{ (table: IrTable, args: args) =>
-                            ${Expr.ofList(groups.map(group => Expr.ofList(group.map(_ => '{ ${functionIterator.next()}(table, args) }))))}
+                        val conditionsFunction = '{ (args: args) =>
+                            ${Expr.ofList(groups.map(group => Expr.ofList(group.map(_ => '{ ${functionIterator.next()}(args) }))))}
                         }
+                        val tableNameExpr = Expr(tableName)
+                        val columns = schema.columns.toList
+                        val selectItemsExpr = Expr.ofList(columns.zipWithIndex.map((columnName, index) =>
+                            '{ SqlSelectItem.Expr(SqlExpr.Column(Some("t1"), ${Expr(columnName)}), Some(${Expr("c" + (index + 1))})) }
+                        ))
+                        val orderItemsExpr = Expr.ofList(orders.map((field, descending) =>
+                            '{ SqlOrderingItem.Expr(SqlExpr.Column(Some("t1"), ${Expr(columnByField(field))}), ${if descending then '{ Some(SqlOrdering.Desc) } else '{ Some(SqlOrdering.Asc) }}, None) }
+                        ))
                         '{
                             new Repository[T, N]:
                                 type Args = args
                                 type R = r
 
-                                def query(args: Args): SelectQuery[Table[T, Column, 1], EmptyTuple, 1, ManyRows] =
-                                    val metaData = $metadataExpression
-                                    val irTable = IrTable.Ident(metaData.tableName, Nil)
-                                    val table = Table[T, Column, 1](irTable, metaData)
-                                    val selectItems = metaData.columns.toList.zipWithIndex.map((columnName, index) => IrSelectItem(IrExpr.Column(Some(irTable), columnName), "c" + (index + 1)))
-                                    val whereClause = Repository.combine($conditionsFunction(irTable, args))
-                                    val orderItems = ${Expr.ofList(orders.map((field, descending) =>
-                                        '{ IrOrderingItem(IrExpr.Column(Some(irTable), ${Expr(columnByField(field))}), ${if descending then '{ SqlOrdering.Desc } else '{ SqlOrdering.Asc }}, None) }
-                                    ))}
-                                    val selectTree: IrQuery.Select = IrQuery.Select(
+                                def query(args: Args): SelectQuery[T] =
+                                    val table = SqlTable.Ident($tableNameExpr, Some(SqlTableAlias("t1", Nil)), None, None, None)
+                                    val selectItems = $selectItemsExpr
+                                    val whereClause = Repository.combine($conditionsFunction(args))
+                                    val orderItems = $orderItemsExpr
+                                    val select = SqlQuery.Select(
                                         ${if distinct then '{ Some(SqlQuantifier.Distinct) } else '{ None }},
-                                        NonEmptyList(selectItems.head, selectItems.tail),
-                                        Some(irTable),
+                                        new NonEmptyList[SqlSelectItem](selectItems.head, selectItems.tail),
+                                        List(table),
                                         whereClause,
                                         None,
+                                        None,
+                                        Nil,
                                         None,
                                         orderItems,
                                         None,
                                         None
                                     )
-                                    SelectQuery[Table[T, Column, 1], EmptyTuple, 1, ManyRows](table, selectTree)(using QueryContext[1]())
+                                    new SelectQuery[T](select)
 
                                 def run(db: JdbcContext, args: Args)(using
                                     ec: JdbcExecutionContext,

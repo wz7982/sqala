@@ -26,17 +26,17 @@ abstract class J1_DmlBase extends munit.FunSuite:
     test("insert writes the entity row"):
         db.execute(sql"delete from j_user")
         assertEquals(db.insert(JUser(1, "Alice", 30)), 1)
-        assertEquals(db.fetch(from(JUser)), List(JUser(1, "Alice", 30)))
+        assertEquals(db.fetch(from[JUser]), List(JUser(1, "Alice", 30)))
 
     test("insertBatch writes every row"):
         db.execute(sql"delete from j_user")
         assertEquals(db.insertBatch(List(JUser(2, "Bob", 25), JUser(3, "Carol", 35))), 2)
-        assertEquals(db.fetch(from(JUser).sortBy(u => u.id)), List(JUser(2, "Bob", 25), JUser(3, "Carol", 35)))
+        assertEquals(db.fetch(from[JUser].sortBy(u => u.id)), List(JUser(2, "Bob", 25), JUser(3, "Carol", 35)))
 
     test("insert excludes the auto-increment column"):
         db.execute(sql"delete from j_auto")
         assertEquals(db.insert(JAuto(0, "a", Some("m"))), 1)
-        assertEquals(db.fetch(from(JAuto)).map(_.name), List("a"))
+        assertEquals(db.fetch(from[JAuto]).map(_.name), List("a"))
 
     test("insertAndReturn populates the generated key"):
         db.execute(sql"delete from j_auto")
@@ -60,14 +60,14 @@ abstract class J1_DmlBase extends munit.FunSuite:
     test("update skipNone omits None fields"):
         db.execute(sql"delete from j_auto")
         db.insert(JAuto(0, "keep", Some("old memo")))
-        val id = db.fetch(from(JAuto)).head.id
+        val id = db.fetch(from[JAuto]).head.id
         assertEquals(db.update(JAuto(id, "renamed", None), skipNone = true), 1)
         assertEquals(db.findByPrimaryKey[JAuto](id), Some(JAuto(id, "renamed", Some("old memo"))))
 
     test("update writes nulls when skipNone is false"):
         db.execute(sql"delete from j_auto")
         db.insert(JAuto(0, "keep", Some("old memo")))
-        val id = db.fetch(from(JAuto)).head.id
+        val id = db.fetch(from[JAuto]).head.id
         assertEquals(db.update(JAuto(id, "renamed", None)), 1)
         assertEquals(db.findByPrimaryKey[JAuto](id), Some(JAuto(id, "renamed", None)))
 
@@ -75,19 +75,19 @@ abstract class J1_DmlBase extends munit.FunSuite:
         db.execute(sql"delete from j_key")
         assertEquals(db.save(JKey(1, 2, "first")), 1)
         assertEquals(db.save(JKey(1, 2, "second")), saveUpdateCount)
-        assertEquals(db.fetch(from(JKey)), List(JKey(1, 2, "second")))
+        assertEquals(db.fetch(from[JKey]), List(JKey(1, 2, "second")))
 
     test("deleteByPrimaryKey removes the row"):
         db.execute(sql"delete from j_user")
         db.insertBatch(List(JUser(1, "A", 1), JUser(2, "B", 2)))
         assertEquals(db.deleteByPrimaryKey[JUser](1), 1)
-        assertEquals(db.fetch(from(JUser)), List(JUser(2, "B", 2)))
+        assertEquals(db.fetch(from[JUser]), List(JUser(2, "B", 2)))
 
     test("deleteByPrimaryKeys removes composite keys"):
         db.execute(sql"delete from j_key")
         db.insertBatch(List(JKey(1, 10, "a"), JKey(2, 20, "b"), JKey(3, 30, "c")))
         assertEquals(db.deleteByPrimaryKeys[JKey](List((1, 10), (3, 30))), 2)
-        assertEquals(db.fetch(from(JKey)), List(JKey(2, 20, "b")))
+        assertEquals(db.fetch(from[JKey]), List(JKey(2, 20, "b")))
 
     test("findByPrimaryKey and fetchByPrimaryKeys read rows"):
         db.execute(sql"delete from j_user")
@@ -99,7 +99,7 @@ abstract class J1_DmlBase extends munit.FunSuite:
     test("execute runs a static insert statement"):
         db.execute(sql"delete from j_user")
         assertEquals(db.execute(insert[JUser](u => (u.id, u.name, u.age)).values(List((1, "Alice", 30), (2, "Bob", 25)))), 2)
-        assertEquals(db.fetch(from(JUser).sortBy(u => u.id)).map(_.name), List("Alice", "Bob"))
+        assertEquals(db.fetch(from[JUser].sortBy(u => u.id)).map(_.name), List("Alice", "Bob"))
 
     test("execute runs a static update statement"):
         db.execute(sql"delete from j_user")
@@ -111,14 +111,14 @@ abstract class J1_DmlBase extends munit.FunSuite:
         db.execute(sql"delete from j_user")
         db.insertBatch(List(JUser(1, "A", 10), JUser(2, "B", 20)))
         assertEquals(db.execute(delete[JUser].where(u => u.age >= 20)), 1)
-        assertEquals(db.fetch(from(JUser)), List(JUser(1, "A", 10)))
+        assertEquals(db.fetch(from[JUser]), List(JUser(1, "A", 10)))
 
     test("execute runs an insert backed by a query"):
         db.execute(sql"delete from j_user")
         db.execute(sql"delete from j_auto")
         db.insertBatch(List(JUser(1, "Alice", 30), JUser(2, "Bob", 25)))
-        assertEquals(db.execute(insert[JAuto](a => (a.name, a.memo)).query(from(JUser).map(u => (u.name, Some("copied"): Option[String])))), 2)
-        assertEquals(db.fetch(from(JAuto).mapDistinct(a => a.name)).sorted, List("Alice", "Bob"))
+        assertEquals(db.execute(insert[JAuto](a => (a.name, a.memo)).query(from[JUser].map(u => (u.name, Some("copied"): Option[String])))), 2)
+        assertEquals(db.fetch(from[JAuto].mapDistinct(a => a.name)).sorted, List("Alice", "Bob"))
 
     test("inserting a duplicate primary key fails"):
         db.execute(sql"delete from j_user")
@@ -126,7 +126,7 @@ abstract class J1_DmlBase extends munit.FunSuite:
         intercept[java.sql.SQLException] {
             db.insert(JUser(1, "Again", 30))
         }
-        assertEquals(db.fetch(from(JUser)).map(_.name), List("Alice"))
+        assertEquals(db.fetch(from[JUser]).map(_.name), List("Alice"))
 
     test("insertBatch rejects an empty sequence"):
         intercept[IllegalArgumentException] {

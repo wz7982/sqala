@@ -1,18 +1,18 @@
 package sqala.test
 
 import org.springframework.context.annotation.AnnotationConfigApplicationContext
+import org.springframework.core.env.MapPropertySource
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DriverManagerDataSource
-import org.springframework.core.env.MapPropertySource
-import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.transaction.PlatformTransactionManager
-import scala.jdk.CollectionConverters.*
+import org.springframework.transaction.support.TransactionTemplate
 import sqala.jdbc.*
 import sqala.jdbc.dialect.{MysqlJdbcDialect, PostgresqlJdbcDialect}
 import sqala.spring.boot.{SqalaExecutionContext, SqalaJdbcContextAutoConfiguration, SqalaLogging, SqalaLoggingAutoConfiguration, SqalaTransactionAutoConfiguration}
 
 import java.sql.DriverManager
 import javax.sql.DataSource
+import scala.jdk.CollectionConverters.*
 
 class SPR2_Wiring extends munit.FunSuite:
     private var dbIndex = 0
@@ -22,8 +22,10 @@ class SPR2_Wiring extends munit.FunSuite:
         val url = s"jdbc:h2:mem:spr_wiring_$dbIndex;DB_CLOSE_DELAY=-1"
         Class.forName("org.h2.Driver")
         val conn = DriverManager.getConnection(url, "sa", "")
-        try conn.createStatement().execute("create table spr_t(id int primary key, name varchar(20))")
-        finally conn.close()
+        try
+            conn.createStatement().execute("create table spr_t(id int primary key, name varchar(20))")
+        finally
+            conn.close()
         val ds = new DriverManagerDataSource(url, "sa", "")
         ds
 
@@ -50,7 +52,8 @@ class SPR2_Wiring extends munit.FunSuite:
             assert(jdbc.dialect eq MysqlJdbcDialect)
             assertEquals(jdbc.standardEscapeStrings, false)
             assert(jdbc.dataSource eq ds)
-        finally ctx.close()
+        finally
+            ctx.close()
 
     test("defaults resolve to postgresql with escape strings on"):
         val ds = newDb()
@@ -59,7 +62,8 @@ class SPR2_Wiring extends munit.FunSuite:
             val jdbc = ctx.getBean(classOf[JdbcContext])
             assert(jdbc.dialect eq PostgresqlJdbcDialect)
             assertEquals(jdbc.standardEscapeStrings, true)
-        finally ctx.close()
+        finally
+            ctx.close()
 
     test("a user-provided JdbcContext wins over auto-configuration"):
         val ds = newDb()
@@ -71,7 +75,8 @@ class SPR2_Wiring extends munit.FunSuite:
         ctx.refresh()
         try
             assert(ctx.getBean(classOf[JdbcContext]) eq mine)
-        finally ctx.close()
+        finally
+            ctx.close()
 
     test("ambiguous data sources disable the single-candidate beans"):
         val ds = newDb()
@@ -83,7 +88,8 @@ class SPR2_Wiring extends munit.FunSuite:
         try
             assertEquals(ctx.getBeanNamesForType(classOf[JdbcContext]).length, 0)
             assertEquals(ctx.getBeanNamesForType(classOf[PlatformTransactionManager]).length, 0)
-        finally ctx.close()
+        finally
+            ctx.close()
 
     test("logging auto-configuration backs SqalaLogging with the slf4j adapter"):
         val ds = newDb()
@@ -92,14 +98,16 @@ class SPR2_Wiring extends munit.FunSuite:
             val logging = ctx.getBean(classOf[SqalaLogging])
             assertEquals(logging.logger.logLevel, sqala.jdbc.LogLevel.Debug)
             assert(!(logging.logger eq Logger.noop))
-        finally ctx.close()
+        finally
+            ctx.close()
 
     test("disabled logging resolves to the noop logger"):
         val ds = newDb()
         val ctx = wiringContext(ds, "sqala.logging.enabled" -> "false")
         try
             assert(ctx.getBean(classOf[SqalaLogging]).logger eq Logger.noop)
-        finally ctx.close()
+        finally
+            ctx.close()
 
     test("withTransaction outside a spring transaction fails fast"):
         val ds = newDb()
@@ -109,7 +117,8 @@ class SPR2_Wiring extends munit.FunSuite:
             val ec = ctx.getBean(classOf[SqalaExecutionContext])
             val caught = intercept[IllegalStateException](ec.withTransaction(jdbc, None)(()))
             assert(caught.getMessage.contains("@Transactional"), caught.getMessage)
-        finally ctx.close()
+        finally
+            ctx.close()
 
     test("native sql runs on the spring-managed connection and rolls back with the transaction"):
         val ds = newDb()
@@ -132,7 +141,8 @@ class SPR2_Wiring extends munit.FunSuite:
 
             val names = new JdbcTemplate(ds).queryForList("select name from spr_t order by id", classOf[String])
             assertEquals(names.asScala.toList, List("one"))
-        finally ctx.close()
+        finally
+            ctx.close()
 
     test("a sql error surfaces as a translated DataAccessException"):
         val ds = newDb()
@@ -143,7 +153,8 @@ class SPR2_Wiring extends munit.FunSuite:
             intercept[org.springframework.dao.DataAccessException](
                 jdbc.execute(sql"select * from no_such_table")
             )
-        finally ctx.close()
+        finally
+            ctx.close()
 
     test("withTransaction runs its block on the active spring transaction"):
         val ds = newDb()
@@ -166,7 +177,8 @@ class SPR2_Wiring extends munit.FunSuite:
             }: Unit
             val names = new JdbcTemplate(ds).queryForList("select name from spr_t where id = 3", classOf[String])
             assertEquals(names.asScala.toList, List("txblock"))
-        finally ctx.close()
+        finally
+            ctx.close()
 
     test("a timeout transaction executes through the proxied connection"):
         val ds = newDb()
@@ -184,7 +196,8 @@ class SPR2_Wiring extends munit.FunSuite:
             }: Unit
             val names = new JdbcTemplate(ds).queryForList("select name from spr_t where id = 4", classOf[String])
             assertEquals(names.asScala.toList, List("timeout"))
-        finally ctx.close()
+        finally
+            ctx.close()
 
     test("a sql error inside a timeout transaction unwraps to a DataAccessException"):
         val ds = newDb()
@@ -202,7 +215,8 @@ class SPR2_Wiring extends munit.FunSuite:
                 }: Unit
             }
             assertEquals(new JdbcTemplate(ds).queryForObject("select count(*) from spr_t", classOf[java.lang.Integer]).intValue, 0)
-        finally ctx.close()
+        finally
+            ctx.close()
 
     test("executeTransactionWithIsolation joins the spring transaction and ignores the isolation argument"):
         val ds = newDb()
@@ -220,4 +234,5 @@ class SPR2_Wiring extends munit.FunSuite:
             }: Unit
             val names = new JdbcTemplate(ds).queryForList("select name from spr_t where id = 5", classOf[String])
             assertEquals(names.asScala.toList, List("isoinherit"))
-        finally ctx.close()
+        finally
+            ctx.close()

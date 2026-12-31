@@ -1,9 +1,9 @@
 package sqala.test
 
-import scala.language.unsafeNulls
 import java.lang.reflect.*
 import java.nio.file.{Files, Path}
 import scala.jdk.CollectionConverters.*
+import scala.language.unsafeNulls
 
 /**
  * Reflective builder for every sqala.ast enum case.
@@ -80,7 +80,11 @@ object TaintFactory:
             else null
         else if cls.isEnum then enumSample(cls, depth)
         else
-            try allocate(cls, depth) catch case _: Throwable => null
+            try
+                allocate(cls, depth)
+            catch
+                case _: Throwable =>
+                    null
 
     def enumSample(cls: Class[?], depth: Int): AnyRef =
         val companion = Class.forName(cls.getName + "$").getField("MODULE$").get(null)
@@ -101,7 +105,8 @@ object TaintFactory:
         }.toList
         val params = cls.getDeclaredClasses.filterNot(_.getSimpleName.contains("$")).toList.flatMap { c =>
             val from = counter
-            try Built(c.getSimpleName, allocate(c, depth), from, counter) :: Nil
+            try
+                Built(c.getSimpleName, allocate(c, depth), from, counter) :: Nil
             catch
                 case ex: Throwable =>
                     val cause = if ex.isInstanceOf[InvocationTargetException] then ex.getCause else ex
@@ -134,7 +139,10 @@ object TaintFactory:
                     else if fld.getType == java.lang.Character.TYPE then java.lang.Character.valueOf('x')
                     else mk(fld.getGenericType, depth)
                 if v != null then
-                    try fld.set(inst, v) catch case _: Throwable => ()
+                    try
+                        fld.set(inst, v)
+                    catch
+                        case _: Throwable =>
+                            ()
             c = c.getSuperclass
         inst
-

@@ -1,11 +1,12 @@
 package sqala.test
 
-import java.time.{LocalDate, LocalDateTime, LocalTime, OffsetDateTime, OffsetTime}
 import sqala.ast.expr.SqlTimeUnit
 import sqala.dialect.PostgresqlDialect
-import sqala.metadata.{CustomField, Geometry, GeometryCollection, Interval, Json, LineString, MultiLineString, MultiPoint, MultiPolygon, Point, Polygon, autoInc, primaryKey}
-import sqala.static.dsl.{Expr, ExprKind}
+import sqala.metadata.*
+import sqala.static.dsl.*
 import sqala.static.dsl.statement.query.Query
+
+import java.time.{LocalDate, LocalDateTime, LocalTime, OffsetDateTime, OffsetTime}
 
 case class User(id: Int, name: String, age: Int)
 case class Post(id: Int, userId: Int, title: String, viewCount: Int)
@@ -32,7 +33,15 @@ case class Times(
     oltm: Option[LocalTime],
     oiv: Option[Interval]
 )
-case class Extras(js: Json, geo: Point, arr: Array[Int], arrd: Array[Double], ojs: Option[Json], ogeo: Option[Point], oarr: Option[Array[Int]])
+case class Extras(
+    js: Json,
+    geo: Point,
+    arr: Array[Int],
+    arrd: Array[Double],
+    ojs: Option[Json],
+    ogeo: Option[Point],
+    oarr: Option[Array[Int]]
+)
 
 case class Cross(dt: LocalDate, ts: OffsetDateTime, tm: OffsetTime, s: String, odt: Option[LocalDate], os: Option[String])
 
@@ -48,38 +57,75 @@ case class Geo(
     op: Option[Point]
 )
 
+case class Person(id: Int, name: String, age: Int)
+case class Doc(id: Int, body: String, meta: Json, ometa: Option[Json], obody: Option[String])
+case class Num(i: Int, l: Long, d: Double, bd: BigDecimal, oi: Option[Int])
+case class Arr(id: Int, tags: Array[String], nums: Array[Int], onums: Option[Array[Int]])
+case class Event(id: Int, accountId: Int, amount: Long, kind: String, ts: Long)
+case class Friendship(personAId: Int, personBId: Int, since: Long)
+
 enum Status:
     case Active, Inactive
 
 object Status:
     given CustomField[Status, String] with
-        def toValue(x: Status): String = x.toString
+        def toValue(x: Status): String =
+            x.toString
 
-        def fromValue(x: String): Status = Status.valueOf(x)
+        def fromValue(x: String): Status =
+            Status.valueOf(x)
 
 case class Customs(st: Status, ost: Option[Status])
 
 object StaticFixture:
-    def lines(xs: String*): String = xs.mkString("\n")
+    def lines(xs: String*): String =
+        xs.mkString("\n")
 
-    def sql(q: Query[?, ?, ?, ?]): String = q.sql(PostgresqlDialect)
+    def sql(query: Query[?]): String =
+        query.sql(PostgresqlDialect)
 
-    /** Checks the inferred value type of an expression, leaving its kind free. */
-    class Expect[T]:
-        def apply[K <: ExprKind](e: Expr[T, K]): Expr[T, K] = e
+    def expect[T](value: T): T =
+        value
 
-    def expect[T]: Expect[T] = new Expect
+    def result[T](query: Query[T]): Query[T] =
+        query
 
-    /** Checks the inferred result type of a query. */
-    def result[T](q: Query[T, ?, ?, ?]): Query[T, ?, ?, ?] = q
-
-    /** The diagnostic messages of a compiler output, in reporting order. */
     def messages(compilerOutput: String): List[String] =
-        compilerOutput.linesIterator
-            .filter(_.startsWith("error: "))
-            .map(_.stripPrefix("error: "))
-            .toList
+        val lines = compilerOutput.linesIterator.toList
+        val result = scala.collection.mutable.ListBuffer.empty[String]
+        var index = 0
+        while index < lines.length do
+            val line = lines(index)
+            if line.startsWith("error:") then
+                val inline = line.stripPrefix("error:").trim
+                val raw =
+                    if inline.nonEmpty then
+                        inline
+                    else
+                        lines.drop(index + 1).find(_.trim.nonEmpty).map(_.trim).getOrElse("")
+                val withoutNear = raw
+                    .replaceFirst(""" \(near `.*`\)\.$""", "")
+                    .replaceFirst(""" \(near `.*`\)$""", "")
+                val withPeriod =
+                    if withoutNear.isEmpty || withoutNear.endsWith(".") then
+                        withoutNear
+                    else
+                        withoutNear + "."
+                val normalized =
+                    if withPeriod.endsWith("..") then withPeriod.dropRight(1) else withPeriod
+                val ignored =
+                    normalized == "Empty tuples cannot be used as SQL expressions for `map`." ||
+                        normalized == "Empty tuples cannot be used as SQL expressions for `filter`."
+                if !ignored && normalized.nonEmpty && !result.contains(normalized) then
+                    result += normalized
+            index += 1
+        result.toList
 
-    val interval: Interval = Interval("1", SqlTimeUnit.Day)
-    val json: Json = Json("{}")
-    val point: Point = Point("POINT(1 1)", 4326)
+    val interval: Interval =
+        Interval("1", SqlTimeUnit.Day)
+
+    val sampleJson: Json =
+        Json("{}")
+
+    val point: Point =
+        Point("POINT(1 1)", 4326)

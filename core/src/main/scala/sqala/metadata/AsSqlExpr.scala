@@ -11,9 +11,9 @@ import scala.annotation.{implicitAmbiguous, implicitNotFound}
  *
  * Also provides the corresponding `SqlType` for the value.
  */
-@implicitAmbiguous("This value cannot be converted to an SQL expression.")
-@implicitNotFound("This value cannot be converted to an SQL expression.")
-trait AsSqlExpr[T]:
+@implicitAmbiguous("Type ${T} cannot be converted to an SQL expression.")
+@implicitNotFound("Type ${T} cannot be converted to an SQL expression.")
+trait AsSqlExpr[-T]:
     /**
      * The SQL type corresponding to this type.
      */
@@ -357,9 +357,10 @@ object AsSqlExpr:
 
         def asSqlExpr(x: Option[T], inlined: Boolean): SqlExpr =
             x match
-                case None => 
-                    SqlExpr.Cast(SqlExpr.NullLiteral, sqlType)
-                case Some(v) => 
+                case None =>
+                    val typedNull: SqlExpr.TypedNullLiteral = SqlExpr.TypedNullLiteral(sqlType)
+                    if inlined then SqlExpr.InlinedLiteral(typedNull) else typedNull
+                case Some(v) =>
                     a.asSqlExpr(v, inlined)
 
     given array[T: AsSqlExpr as a]: AsSqlExpr[Array[T]] with
@@ -375,9 +376,9 @@ object AsSqlExpr:
 /**
  * Type class that converts a tuple of values into a list of `SqlExpr` literals.
  */
-@implicitAmbiguous("This value cannot be converted to an SQL expression.")
-@implicitNotFound("This value cannot be converted to an SQL expression.")
-trait AsSqlExprs[T]:
+@implicitAmbiguous("Type ${T} cannot be converted to an SQL expression.")
+@implicitNotFound("Type ${T} cannot be converted to an SQL expression.")
+trait AsSqlExprs[-T]:
     /**
      * Converts the given tuple of values to a list of `SqlExpr` literal nodes.
      */

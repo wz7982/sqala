@@ -1,6 +1,8 @@
 package sqala.test
 
+import sqala.static.compiler.*
 import sqala.static.dsl.*
+import sqala.static.dsl.given
 import sqala.test.StaticFixture.*
 
 /**
@@ -11,14 +13,14 @@ import sqala.test.StaticFixture.*
 class F1_StringFunc extends munit.FunSuite:
     test("padding and trimming print the expected sql"):
         assertEquals(
-            sql(from(Wide).map(w => (
+            sql(QueryCompiler.compile(from[Wide].map(w => (
                 a = rpad(w.name, 5),
                 b = rpad(w.name, 5, "x"),
                 c = ltrim(w.name),
                 d = ltrim(w.name, "x"),
                 e = rtrim(w.name),
                 f = rtrim(w.name, "x")
-            ))),
+            )))),
             lines(
                 "SELECT",
                 """    RPAD("t1"."name", 5) AS "c1",""",
@@ -34,7 +36,7 @@ class F1_StringFunc extends munit.FunSuite:
 
     test("regular expression and byte length print the expected sql"):
         assertEquals(
-            sql(from(Wide).map(w => (a = regexpLike(w.name, "x"), b = octetLength(w.name)))),
+            sql(QueryCompiler.compile(from[Wide].map(w => (a = regexpLike(w.name, "x"), b = octetLength(w.name))))),
             lines(
                 "SELECT",
                 """    REGEXP_LIKE("t1"."name", 'x') AS "c1",""",
@@ -46,7 +48,7 @@ class F1_StringFunc extends munit.FunSuite:
 
     test("string operators print the expected sql"):
         assertEquals(
-            sql(from(Wide).map(w => (a = w.name.toLowerCase, b = w.name.toUpperCase, c = w.name.trim, d = w.name.length))),
+            sql(QueryCompiler.compile(from[Wide].map(w => (a = w.name.toLowerCase, b = w.name.toUpperCase, c = w.name.trim, d = w.name.length)))),
             lines(
                 "SELECT",
                 """    LOWER("t1"."name") AS "c1",""",
@@ -60,7 +62,7 @@ class F1_StringFunc extends munit.FunSuite:
 
     test("substring and case functions print the expected sql"):
         assertEquals(
-            sql(from(Wide).map(w => (a = substring(w.name, 1), b = substring(w.name, 1, 5), c = upper(w.name), d = lower(w.name)))),
+            sql(QueryCompiler.compile(from[Wide].map(w => (a = substring(w.name, 1), b = substring(w.name, 1, 5), c = upper(w.name), d = lower(w.name))))),
             lines(
                 "SELECT",
                 """    SUBSTRING("t1"."name" FROM 1) AS "c1",""",
@@ -74,7 +76,7 @@ class F1_StringFunc extends munit.FunSuite:
 
     test("lpad and btrim print the expected sql"):
         assertEquals(
-            sql(from(Wide).map(w => (a = lpad(w.name, 5), b = lpad(w.name, 5, "x"), c = btrim(w.name), d = btrim(w.name, "x")))),
+            sql(QueryCompiler.compile(from[Wide].map(w => (a = lpad(w.name, 5), b = lpad(w.name, 5, "x"), c = btrim(w.name), d = btrim(w.name, "x"))))),
             lines(
                 "SELECT",
                 """    LPAD("t1"."name", 5) AS "c1",""",
@@ -88,7 +90,7 @@ class F1_StringFunc extends munit.FunSuite:
 
     test("overlay, position and charLength print the expected sql"):
         assertEquals(
-            sql(from(Wide).map(w => (a = overlay(w.name, "x", 1), b = overlay(w.name, "x", 1, 3), c = position("x", w.name), d = charLength(w.name)))),
+            sql(QueryCompiler.compile(from[Wide].map(w => (a = overlay(w.name, "x", 1), b = overlay(w.name, "x", 1, 3), c = position("x", w.name), d = charLength(w.name))))),
             lines(
                 "SELECT",
                 """    OVERLAY("t1"."name" PLACING 'x' FROM 1) AS "c1",""",
@@ -101,76 +103,77 @@ class F1_StringFunc extends munit.FunSuite:
         )
 
     test("padding and trimming yield an optional string"):
-        assertEquals(compileErrors("""from(Wide).map(w => expect[Option[String]](rpad(w.name, 5)))"""), "")
-        assertEquals(compileErrors("""from(Wide).map(w => expect[Option[String]](rpad(w.name, 5, "x")))"""), "")
-        assertEquals(compileErrors("from(Wide).map(w => expect[Option[String]](ltrim(w.name)))"), "")
-        assertEquals(compileErrors("""from(Wide).map(w => expect[Option[String]](ltrim(w.name, "x")))"""), "")
-        assertEquals(compileErrors("from(Wide).map(w => expect[Option[String]](rtrim(w.name)))"), "")
-        assertEquals(compileErrors("""from(Wide).map(w => expect[Option[String]](rtrim(w.name, "x")))"""), "")
+        assertEquals(compileErrors("""QueryCompiler.compile(from[Wide].map(w => (rpad(w.name, 5): Option[String])))"""), "")
+        assertEquals(compileErrors("""QueryCompiler.compile(from[Wide].map(w => (rpad(w.name, 5, "x"): Option[String])))"""), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => (ltrim(w.name): Option[String])))"), "")
+        assertEquals(compileErrors("""QueryCompiler.compile(from[Wide].map(w => (ltrim(w.name, "x"): Option[String])))"""), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => (rtrim(w.name): Option[String])))"), "")
+        assertEquals(compileErrors("""QueryCompiler.compile(from[Wide].map(w => (rtrim(w.name, "x"): Option[String])))"""), "")
 
     test("regular expression matching yields an optional boolean"):
-        assertEquals(compileErrors("""from(Wide).map(w => expect[Option[Boolean]](regexpLike(w.name, "x")))"""), "")
+        assertEquals(compileErrors("""QueryCompiler.compile(from[Wide].map(w => (regexpLike(w.name, "x"): Option[Boolean])))"""), "")
 
     test("byte length yields an optional int"):
-        assertEquals(compileErrors("from(Wide).map(w => expect[Option[Int]](octetLength(w.name)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => (octetLength(w.name): Option[Int])))"), "")
 
     test("case conversion and trim preserve the operand type"):
-        assertEquals(compileErrors("from(Wide).map(w => expect[String](w.name.toLowerCase))"), "")
-        assertEquals(compileErrors("from(Wide).map(w => expect[String](w.name.toUpperCase))"), "")
-        assertEquals(compileErrors("from(Wide).map(w => expect[String](w.name.trim))"), "")
-        assertEquals(compileErrors("from(Texts).map(t => expect[Option[String]](t.os.toLowerCase))"), "")
-        assertEquals(compileErrors("from(Texts).map(t => expect[Option[String]](t.os.trim))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => (w.name.toLowerCase: String)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => (w.name.toUpperCase: String)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => (w.name.trim: String)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Texts].map(t => (t.os.toLowerCase: Option[String])))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Texts].map(t => (t.os.trim: Option[String])))"), "")
 
     test("length yields an optional int like charLength"):
-        assertEquals(compileErrors("from(Wide).map(w => expect[Option[Int]](w.name.length))"), "")
-        assertEquals(compileErrors("from(Wide).map(w => expect[Option[Int]](charLength(w.name)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.name.length))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Texts].map(t => (t.os.length: Option[Int])))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => (charLength(w.name): Option[Int])))"), "")
 
     test("string functions accept string operand forms"):
-        assertEquals(compileErrors("""from(Wide).map(w => ltrim("x"))"""), "")
-        assertEquals(compileErrors("from(Wide).map(w => ltrim(w.name))"), "")
-        assertEquals(compileErrors("from(Texts).map(t => ltrim(t.os))"), "")
-        assertEquals(compileErrors("""from(Wide).map(w => ltrim(w.name ++ "x"))"""), "")
-        assertEquals(compileErrors("from(Wide).map(w => ltrim(from(Wide).map(x => max(x.name))))"), "")
+        assertEquals(compileErrors("""QueryCompiler.compile(from[Wide].map(w => ltrim("x")))"""), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => ltrim(w.name)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Texts].map(t => ltrim(t.os)))"), "")
+        assertEquals(compileErrors("""QueryCompiler.compile(from[Wide].map(w => ltrim(w.name ++ "x")))"""), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => ltrim(from[Wide].map(x => max(x.name)).asExpr)))"), "")
 
     test("string functions reject a non-string operand"):
         assertEquals(
-            messages(compileErrors("from(Wide).map(w => ltrim(w.id))")),
-            List("The arguments type should be string, but got scala.Int.")
+            messages(compileErrors("QueryCompiler.compile(from[Wide].map(w => ltrim(w.id)))")),
+            List("Type Int cannot be converted to SQL string.")
         )
         assertEquals(
-            messages(compileErrors("from(Wide).map(w => rtrim(w.flag))")),
-            List("The arguments type should be string, but got scala.Boolean.")
+            messages(compileErrors("QueryCompiler.compile(from[Wide].map(w => rtrim(w.flag)))")),
+            List("Type Boolean cannot be converted to SQL string.")
         )
         assertEquals(
-            messages(compileErrors("""from(Wide).map(w => regexpLike(w.id, "x"))""")),
-            List("The arguments type should be string, but got scala.Int.")
+            messages(compileErrors("""QueryCompiler.compile(from[Wide].map(w => regexpLike(w.id, "x")))""")),
+            List("Type Int cannot be converted to SQL string.")
         )
         assertEquals(
-            messages(compileErrors("from(Wide).map(w => octetLength(w.id))")),
-            List("The arguments type should be string, but got scala.Int.")
+            messages(compileErrors("QueryCompiler.compile(from[Wide].map(w => octetLength(w.id)))")),
+            List("Type Int cannot be converted to SQL string.")
         )
 
     test("string operators reject a non-string operand"):
-        assert(compileErrors("from(Wide).map(w => w.id.toLowerCase)").nonEmpty)
-        assert(compileErrors("from(Wide).map(w => w.flag.trim)").nonEmpty)
-        assert(compileErrors("from(Wide).map(w => w.id.length)").nonEmpty)
+        assert(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id.toLowerCase))").nonEmpty)
+        assert(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.flag.trim))").nonEmpty)
+        assert(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.id.length))").nonEmpty)
 
     test("padding rejects a non-numeric length and a non-string pad"):
         assertEquals(
-            messages(compileErrors("""from(Wide).map(w => rpad(w.name, "x"))""")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("""QueryCompiler.compile(from[Wide].map(w => rpad(w.name, "x")))""")),
+            List("Type String cannot be converted to SQL numeric.")
         )
         assertEquals(
-            messages(compileErrors("from(Wide).map(w => rpad(w.name, 5, 1))")),
-            List("The arguments type should be string, but got scala.Int.")
+            messages(compileErrors("QueryCompiler.compile(from[Wide].map(w => rpad(w.name, 5, 1)))")),
+            List("Type Int cannot be converted to SQL string.")
         )
 
     test("trimming rejects a non-string character set"):
         assertEquals(
-            messages(compileErrors("from(Wide).map(w => ltrim(w.name, 1))")),
-            List("The arguments type should be string, but got scala.Int.")
+            messages(compileErrors("QueryCompiler.compile(from[Wide].map(w => ltrim(w.name, 1)))")),
+            List("Type Int cannot be converted to SQL string.")
         )
         assertEquals(
-            messages(compileErrors("from(Wide).map(w => rtrim(w.name, w.id))")),
-            List("The arguments type should be string, but got scala.Int.")
+            messages(compileErrors("QueryCompiler.compile(from[Wide].map(w => rtrim(w.name, w.id)))")),
+            List("Type Int cannot be converted to SQL string.")
         )
