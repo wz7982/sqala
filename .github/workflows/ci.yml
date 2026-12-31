@@ -25,7 +25,7 @@ jobs:
       - name: Compile
         run: sbt -batch compile
       - name: Test pure modules
-        run: sbt -batch "core/test" "staticIr/test" "static/test" "staticExt/test" "dynamic/test" "slf4j/test" "springBootStarter/test"
+        run: sbt -batch "core/test" "static/test" "dynamic/test" "slf4j/test" "springBootStarter/test"
 
   jdbc:
     name: JDBC integration tests (PostgreSQL + MySQL)

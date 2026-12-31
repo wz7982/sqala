@@ -1,6 +1,8 @@
 package sqala.test
 
+import sqala.static.compiler.*
 import sqala.static.dsl.*
+import sqala.static.dsl.given
 
 /**
  * Hierarchical queries. `connectBy` builds a recursive CTE whose seed is
@@ -12,7 +14,7 @@ class Q5_Recursive extends munit.FunSuite:
 
     test("connectBy builds a seed and a recursive step"):
         assertEquals(
-            sql(from(Node).connectBy((n, prior) => n.parentId === prior.id).startWith(n => n.parentId.isEmpty).map((n, l) => (n.name, l))),
+            sql(QueryCompiler.compile(from[Node].connectBy((n, prior) => n.parentId === prior.id).startWith(n => n.parentId.isEmpty).map((n, l) => (n.name, l)))),
             lines(
                 "WITH RECURSIVE",
                 """"cte1"("c1", "c2", "c3", "c4") AS (""",
@@ -49,7 +51,7 @@ class Q5_Recursive extends munit.FunSuite:
 
     test("a filter before connectBy applies to both the seed and the step"):
         assertEquals(
-            sql(from(Node).filter(n => n.id > 0).connectBy((n, prior) => n.parentId === prior.id).startWith(n => n.parentId.isEmpty).map((n, l) => (n.name, l))),
+            sql(QueryCompiler.compile(from[Node].filter(n => n.id > 0).connectBy((n, prior) => n.parentId === prior.id).startWith(n => n.parentId.isEmpty).map((n, l) => (n.name, l)))),
             lines(
                 "WITH RECURSIVE",
                 """"cte1"("c1", "c2", "c3", "c4") AS (""",
@@ -88,7 +90,7 @@ class Q5_Recursive extends munit.FunSuite:
 
     test("connectBy accepts a single subquery source"):
         assertEquals(
-            sql(from(from(Node).filter(n => n.id > 0).map(n => (id = n.id, parentId = n.parentId, name = n.name))).connectBy((n, prior) => n.parentId === prior.id).startWith(n => n.parentId.isEmpty).map((n, l) => (n.name, l))),
+            sql(QueryCompiler.compile(from(from[Node].filter(n => n.id > 0).map(n => (id = n.id, parentId = n.parentId, name = n.name))).connectBy((n, prior) => n.parentId === prior.id).startWith(n => n.parentId.isEmpty).map((n, l) => (n.name, l)))),
             lines(
                 "WITH RECURSIVE",
                 """"cte1"("c1", "c2", "c3", "c4") AS (""",
@@ -143,12 +145,12 @@ class Q5_Recursive extends munit.FunSuite:
 
     test("connectBy rejects a join source"):
         assert(
-            compileErrors("from(Node.join(Post).on((n, p) => n.id === p.userId)).connectBy((n, prior) => n._1.parentId === prior._1.id)")
-                .contains("Recursive queries must start from a single table or subquery.")
+            compileErrors("QueryCompiler.compile(from[Node].join[Post].on((n, p) => n.id === p.userId).connectBy((n, prior) => n._1.parentId === prior._1.id))")
+                .contains("Recursive queries must start from a single table or subquery")
         )
 
     test("connectBy rejects a multi-table source"):
         assert(
-            compileErrors("from((Node, Post)).connectBy((n, prior) => n._1.parentId === prior._1.id)")
-                .contains("Recursive queries must start from a single table or subquery.")
+            compileErrors("QueryCompiler.compile(from[Node].crossJoin[Post].connectBy((n, prior) => n._1.parentId === prior._1.parentId))")
+                .contains("Recursive queries must start from a single table or subquery")
         )

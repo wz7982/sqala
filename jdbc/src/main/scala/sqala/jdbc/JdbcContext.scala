@@ -1,13 +1,13 @@
 package sqala.jdbc
 
+import sqala.ast.expr.SqlExpr
+import sqala.ast.limit.{SqlFetch, SqlFetchMode, SqlFetchUnit, SqlLimit}
 import sqala.ast.statement.{SqlQuery, SqlStatement}
 import sqala.dynamic.dsl.Query as DynamicQuery
-import sqala.ir.{IrQuery, IrStatement, ToAst}
 import sqala.jdbc.dialect.JdbcDialect
-import sqala.metadata.{FetchPrimaryKey, InsertMacro}
-import sqala.static.dsl.statement.dml.{Delete, Insert, Save, Update}
+import sqala.static.compiler.{PrimaryKeyQueryCompiler, QueryCompiler}
+import sqala.static.dsl.statement.dml.{Delete, Insert, Update}
 import sqala.static.dsl.statement.query.Query
-import sqala.static.dsl.{QuerySize, Result}
 
 import java.sql.{Connection, Savepoint}
 import javax.sql.DataSource
@@ -39,13 +39,6 @@ final class JdbcContext(
         printer.sql -> printer.args
 
     /**
-     * Lowers an IR query to the SQL AST, then generates its SQL string and
-     * bound parameters.
-     */
-    private def renderQuery(query: IrQuery): (String, Array[JdbcArg[?]]) =
-        renderQuery(new ToAst().toAst(query))
-
-    /**
      * Generates the SQL string and bound parameters for a DML statement AST
      * using the configured dialect and string escaping mode.
      *
@@ -56,13 +49,6 @@ final class JdbcContext(
         val printer = dialect.printer(standardEscapeStrings)
         printer.printStatement(statement)
         printer.sql -> printer.args
-
-    /**
-     * Lowers an IR statement to the SQL AST, then generates its SQL string
-     * and bound parameters.
-     */
-    private def renderStatement(statement: IrStatement): (String, Array[JdbcArg[?]]) =
-        renderStatement(new ToAst().toAst(statement))
 
     /**
      * Obtains a connection and executes a handler. The context determines
@@ -87,8 +73,12 @@ final class JdbcContext(
      * db.execute(insert[User](u => (u.id, u.name)).values((1, "Alice")))
      * }}}
      */
-    def execute(insert: Insert[?, ?])(using JdbcExecutionContext, Logger): Int =
-        val (sql, args) = renderStatement(insert.toSqlStatement)
+    inline def execute[T](inline insert: Insert[T])(using
+        ec: JdbcExecutionContext,
+        l: Logger
+    ): Int =
+        val compiled = QueryCompiler.compile(insert)
+        val (sql, args) = renderStatement(compiled.statement)
         executeDml(sql, args)
 
     /**
@@ -99,8 +89,12 @@ final class JdbcContext(
      * db.execute(update[User].set(u => u.name := "Bob").where(u => u.id == 1))
      * }}}
      */
-    def execute(update: Update[?, ?])(using JdbcExecutionContext, Logger): Int =
-        val (sql, args) = renderStatement(update.toSqlStatement)
+    inline def execute[T <: Product](inline update: Update[T])(using
+        ec: JdbcExecutionContext,
+        l: Logger
+    ): Int =
+        val compiled = QueryCompiler.compile(update)
+        val (sql, args) = renderStatement(compiled.statement)
         executeDml(sql, args)
 
     /**
@@ -111,8 +105,12 @@ final class JdbcContext(
      * db.execute(delete[User].where(u => u.id == 1))
      * }}}
      */
-    def execute(delete: Delete[?])(using JdbcExecutionContext, Logger): Int =
-        val (sql, args) = renderStatement(delete.tree)
+    inline def execute[T <: Product](inline delete: Delete[T])(using
+        ec: JdbcExecutionContext,
+        l: Logger
+    ): Int =
+        val compiled = QueryCompiler.compile(delete)
+        val (sql, args) = renderStatement(compiled.statement)
         executeDml(sql, args)
 
     /**
@@ -135,12 +133,12 @@ final class JdbcContext(
      * }}}
      */
     inline def insert[A <: Product](entity: A)(using
-        JdbcExecutionContext,
-        Mirror.ProductOf[A],
-        Logger
+        ec: JdbcExecutionContext,
+        m: Mirror.ProductOf[A],
+        l: Logger
     ): Int =
-        val i = Insert.insertByEntities[A](entity :: Nil)
-        val (sql, args) = renderStatement(i.toSqlStatement)
+        val statement = JdbcEntityDml.insertStatement[A](entity)
+        val (sql, args) = renderStatement(statement)
         executeDml(sql, args)
 
     /**
@@ -152,12 +150,12 @@ final class JdbcContext(
      * }}}
      */
     inline def insertBatch[A <: Product](entities: Seq[A])(using
-        JdbcExecutionContext,
-        Mirror.ProductOf[A],
-        Logger
+        ec: JdbcExecutionContext,
+        m: Mirror.ProductOf[A],
+        l: Logger
     ): Int =
-        val i = Insert.insertByEntities[A](entities)
-        val (sql, args) = renderStatement(i.toSqlStatement)
+        val statement = JdbcEntityDml.insertBatchStatement[A](entities)
+        val (sql, args) = renderStatement(statement)
         executeDml(sql, args)
 
     /**
@@ -173,10 +171,10 @@ final class JdbcContext(
         m: Mirror.ProductOf[A],
         l: Logger
     ): A =
-        val i = Insert.insertByEntities[A](entity :: Nil)
-        val (sql, args) = renderStatement(i.toSqlStatement)
+        val statement = JdbcEntityDml.insertStatement[A](entity)
+        val (sql, args) = renderStatement(statement)
         val id = execute(c => jdbcExecReturnKey(c, sql, args)).head
-        InsertMacro.bindGeneratedPrimaryKey[A](id, entity)
+        Insert.bindGeneratedPrimaryKey[A](id, entity)
 
     /**
      * Updates an entity by primary key. Primary key fields form
@@ -192,16 +190,15 @@ final class JdbcContext(
         entity: A,
         skipNone: Boolean = false
     )(using
-        JdbcExecutionContext,
-        Mirror.ProductOf[A],
-        Logger
+        ec: JdbcExecutionContext,
+        m: Mirror.ProductOf[A],
+        l: Logger
     ): Int =
-        val u = Update.updateByEntity[A](entity, skipNone)
-        if u.tree.setPairs.isEmpty then
-            0
-        else
-            val (sql, args) = renderStatement(u.toSqlStatement)
-            executeDml(sql, args)
+        JdbcEntityDml.updateStatement[A](entity, skipNone) match
+            case None => 0
+            case Some(statement) =>
+                val (sql, args) = renderStatement(statement)
+                executeDml(sql, args)
 
     /**
      * Upserts an entity by primary key. Inserts if the key does
@@ -214,12 +211,12 @@ final class JdbcContext(
     inline def save[A <: Product](
         entity: A
     )(using
-        JdbcExecutionContext,
-        Mirror.ProductOf[A],
-        Logger
+        ec: JdbcExecutionContext,
+        m: Mirror.ProductOf[A],
+        l: Logger
     ): Int =
-        val s = Save.saveByEntity[A](entity)
-        val (sql, args) = renderStatement(s.tree)
+        val statement = JdbcEntityDml.upsertStatement[A](entity)
+        val (sql, args) = renderStatement(statement)
         executeDml(sql, args)
 
     /**
@@ -231,7 +228,7 @@ final class JdbcContext(
      */
     def deleteByPrimaryKey[T](using
         ec: JdbcExecutionContext,
-        fp: FetchPrimaryKey[T],
+        fp: PrimaryKeyQueryCompiler[T],
         l: Logger
     )(primaryKey: fp.Args): Int =
         val tree = fp.createDeleteTree(primaryKey :: Nil, false)
@@ -247,7 +244,7 @@ final class JdbcContext(
      */
     def deleteByPrimaryKeys[T](using
         ec: JdbcExecutionContext,
-        fp: FetchPrimaryKey[T],
+        fp: PrimaryKeyQueryCompiler[T],
         l: Logger
     )(primaryKeys: Seq[fp.Args]): Int =
         val tree = fp.createDeleteTree(primaryKeys, false)
@@ -263,7 +260,7 @@ final class JdbcContext(
      */
     def findByPrimaryKey[T](using
         ec: JdbcExecutionContext,
-        fp: FetchPrimaryKey[T],
+        fp: PrimaryKeyQueryCompiler[T],
         d: JdbcDecoder[T],
         l: Logger
     )(primaryKey: fp.Args): Option[T] =
@@ -280,7 +277,7 @@ final class JdbcContext(
      */
     def fetchByPrimaryKeys[T](using
         ec: JdbcExecutionContext,
-        fp: FetchPrimaryKey[T],
+        fp: PrimaryKeyQueryCompiler[T],
         d: JdbcDecoder[T],
         l: Logger
     )(primaryKeys: Seq[fp.Args]): List[T] =
@@ -310,15 +307,22 @@ final class JdbcContext(
      * Fetches a typed query result using an explicit decoder.
      *
      * {{{
-     * db.fetchTo[User](from(User))
+     * db.fetchTo[User](from[User])
      * }}}
      */
-    def fetchTo[T](query: Query[?, ?, ?, ?])(using
+    inline def fetchTo[T](inline query: Query[?])(using
         ec: JdbcExecutionContext,
         d: JdbcDecoder[T],
         l: Logger
     ): List[T] =
-        val (sql, args) = renderQuery(query.tree)
+        fetchCompiled[T](QueryCompiler.compileAny(query))
+
+    private def fetchCompiled[T](query: Query[?])(using
+        ec: JdbcExecutionContext,
+        d: JdbcDecoder[T],
+        l: Logger
+    ): List[T] =
+        val (sql, args) = renderQuery(query.query)
         execute(c => jdbcQuery(c, sql, args))
 
     /**
@@ -353,16 +357,15 @@ final class JdbcContext(
      * projection at compile time.
      *
      * {{{
-     * db.fetch(from(User).map(u => (name = u.name)))
+     * db.fetch(from[User].map(u => (name = u.name)))
      * }}}
      */
-    def fetch[T, OKS <: Tuple, L <: Int, S <: QuerySize](query: Query[T, OKS, L, S])(using
+    inline def fetch[T](inline query: Query[T])(using
         ec: JdbcExecutionContext,
-        r: Result[T],
-        d: JdbcDecoder[r.R],
+        d: JdbcDecoder[T],
         l: Logger
-    ): List[r.R] =
-        fetchTo[r.R](query)
+    ): List[T] =
+        fetchCompiled[T](QueryCompiler.compile[T](query))
 
     /**
      * Fetches a native SQL query result using an explicit decoder.
@@ -392,31 +395,43 @@ final class JdbcContext(
      * Paginates a query result using an explicit decoder.
      *
      * {{{
-     * db.pageTo[User](from(User), pageSize = 10, pageNo = 1)
+     * db.pageTo[User](from[User], pageSize = 10, pageNo = 1)
      * }}}
      */
-    def pageTo[T](
-        query: Query[?, ?, ?, ?],
+    inline def pageTo[T](
+        inline query: Query[?],
         pageSize: Int,
         pageNo: Int,
         returnCount: Boolean = true
     )(using
-        JdbcExecutionContext,
-        JdbcDecoder[T],
-        Logger
+        ec: JdbcExecutionContext,
+        d: JdbcDecoder[T],
+        l: Logger
+    ): Page[T] =
+        pageCompiled[T](QueryCompiler.compileAny(query), pageSize, pageNo, returnCount)
+
+    private def pageCompiled[T](
+        query: Query[?],
+        pageSize: Int,
+        pageNo: Int,
+        returnCount: Boolean
+    )(using
+        ec: JdbcExecutionContext,
+        d: JdbcDecoder[T],
+        l: Logger
     ): Page[T] =
         execute: c =>
             val data =
                 if pageSize == 0 then
                     Nil
                 else
-                    val dataQuery = query.drop(if pageNo <= 1 then 0 else pageSize * (pageNo - 1)).take(pageSize)
-                    val (sql, args) = renderQuery(dataQuery.tree)
-                    jdbcQuery(c, sql, args)
+                    val offset = if pageNo <= 1 then 0 else pageSize * (pageNo - 1)
+                    val (sql, args) = renderQuery(pageDataAst(query.query, offset, pageSize))
+                    jdbcQuery[T](c, sql, args)
             val count =
                 if returnCount then
-                    val sizeQuery = query.size
-                    val (sql, args) = renderQuery(sizeQuery.tree)
+                    val sizeQuery = QueryCompiler.runtimeCount(query)
+                    val (sql, args) = renderQuery(sizeQuery.query)
                     jdbcQuery[Long](c, sql, args).head
                 else
                     0L
@@ -434,90 +449,99 @@ final class JdbcContext(
      * derivation.
      *
      * {{{
-     * db.page(from(User).map(u => (name = u.name)), pageSize = 10, pageNo = 1)
+     * db.page(from[User].map(u => (name = u.name)), pageSize = 10, pageNo = 1)
      * }}}
      */
-    def page[T, OKS <: Tuple, L <: Int, S <: QuerySize](
-        query: Query[T, OKS, L, S],
+    inline def page[T](
+        inline query: Query[T],
         pageSize: Int,
         pageNo: Int,
         returnCount: Boolean = true
     )(using
         ec: JdbcExecutionContext,
-        r: Result[T],
-        d: JdbcDecoder[r.R],
+        d: JdbcDecoder[T],
         l: Logger
-    ): Page[r.R] =
-        pageTo[r.R](query, pageSize, pageNo, returnCount)
+    ): Page[T] =
+        pageCompiled[T](QueryCompiler.compile[T](query), pageSize, pageNo, returnCount)
 
     /**
      * Finds the first row from a query using an explicit decoder.
      *
      * {{{
-     * db.findTo[User](from(User).filter(u => u.id == 1))
+     * db.findTo[User](from[User].filter(u => u.id == 1))
      * }}}
      */
-    def findTo[T](query: Query[?, ?, ?, ?])(using
+    inline def findTo[T](inline query: Query[?])(using
         ec: JdbcExecutionContext,
         d: JdbcDecoder[T],
         l: Logger
     ): Option[T] =
-        fetchTo[T](query.take(1)).headOption
+        findCompiled[T](QueryCompiler.compileAny(query))
+
+    private def findCompiled[T](query: Query[?])(using
+        ec: JdbcExecutionContext,
+        d: JdbcDecoder[T],
+        l: Logger
+    ): Option[T] =
+        val (sql, args) = renderQuery(pageDataAst(query.query, 0, 1))
+        execute(c => jdbcQuery(c, sql, args)).headOption
 
     /**
      * Finds the first row from a static query with automatic
      * result type derivation.
      *
      * {{{
-     * db.find(from(User).filter(u => u.id == 1).map(u => u.name))
+     * db.find(from[User].filter(u => u.id == 1).map(u => u.name))
      * }}}
      */
-    def find[T, OKS <: Tuple, L <: Int, S <: QuerySize](query: Query[T, OKS, L, S])(using
+    inline def find[T](inline query: Query[T])(using
         ec: JdbcExecutionContext,
-        r: Result[T],
-        d: JdbcDecoder[r.R],
+        d: JdbcDecoder[T],
         l: Logger
-    ): Option[r.R] =
-        findTo[r.R](query)
+    ): Option[T] =
+        findCompiled[T](QueryCompiler.compile[T](query))
 
     /**
      * Returns the total row count of a query.
      *
      * {{{
-     * db.fetchCount(from(User))
+     * db.fetchCount(from[User])
      * }}}
      */
-    def fetchCount[T, OKS <: Tuple, L <: Int, S <: QuerySize](query: Query[T, OKS, L, S])(using 
-        JdbcExecutionContext, 
-        Logger
+    inline def fetchCount[T](inline query: Query[T])(using
+        ec: JdbcExecutionContext,
+        l: Logger
     ): Long =
-        val sizeQuery = query.size
-        fetch(sizeQuery).head
+        val sizeQuery = QueryCompiler.compileCount(query)
+        fetchCompiled[Long](sizeQuery).head
 
     /**
      * Tests whether a query returns at least one row.
      *
      * {{{
-     * db.fetchExists(from(User).filter(u => u.id == 1))
+     * db.fetchExists(from[User].filter(u => u.id == 1))
      * }}}
      */
-    def fetchExists[T, OKS <: Tuple, L <: Int, S <: QuerySize](query: Query[T, OKS, L, S])(using 
-        JdbcExecutionContext, 
-        Logger
+    inline def fetchExists[T](inline query: Query[T])(using
+        ec: JdbcExecutionContext,
+        l: Logger
     ): Boolean =
-        val existsQuery = query.exists
-        fetch(existsQuery).head
+        val existsQuery = QueryCompiler.compileExists(query)
+        fetchCompiled[Boolean](existsQuery).head
 
     /**
      * Generates the SQL string for a query without executing it.
      * Useful for debugging.
      *
      * {{{
-     * db.showSql(from(User))
+     * db.showSql(from[User])
      * }}}
      */
-    def showSql[T, OKS <: Tuple, L <: Int, S <: QuerySize](query: Query[T, OKS, L, S]): (String, Array[Any]) =
-        val (sql, args) = renderQuery(query.tree)
+    inline def showSql[T](inline query: Query[T]): (String, Array[Any]) =
+        showSqlCompiled(QueryCompiler.compile[T](query))
+
+    private def showSqlCompiled(query: Query[?]): (String, Array[Any]) =
+        val (sql, args) = renderQuery(query.query)
         sql -> args.map(arg => arg.value: Any)
 
     /**
@@ -526,22 +550,48 @@ final class JdbcContext(
      * loading all rows into memory.
      *
      * {{{
-     * db.cursorFetch(from(User), fetchSize = 100)(cursor =>
+     * db.cursorFetch(from[User], fetchSize = 100)(cursor =>
      *     cursor.data.foreach(println)
      * )
      * }}}
      */
-    def cursorFetch[T, OKS <: Tuple, L <: Int, S <: QuerySize, R](
-        query: Query[T, OKS, L, S],
+    inline def cursorFetch[T, R](
+        inline query: Query[T],
         fetchSize: Int
     )(using
         ec: JdbcExecutionContext,
-        r: Result[T],
-        d: JdbcDecoder[r.R],
+        d: JdbcDecoder[T],
         l: Logger
-    )(f: Cursor[r.R] => R): Unit =
-        val (sql, args) = renderQuery(query.tree)
+    )(f: Cursor[T] => R): Unit =
+        cursorFetchCompiled(QueryCompiler.compile[T](query), fetchSize)(f)
+
+    private def cursorFetchCompiled[T, R](
+        query: Query[?],
+        fetchSize: Int
+    )(using
+        ec: JdbcExecutionContext,
+        d: JdbcDecoder[T],
+        l: Logger
+    )(f: Cursor[T] => R): Unit =
+        val (sql, args) = renderQuery(query.query)
         execute(c => jdbcCursorQuery(c, sql, args, fetchSize, f))
+
+    private def pageDataAst(query: SqlQuery, offset: Int, fetch: Int): SqlQuery =
+        val limit = Some(
+            SqlLimit(
+                Some(SqlExpr.NumberLiteral(offset)),
+                Some(SqlFetch(SqlExpr.NumberLiteral(fetch), SqlFetchUnit.RowCount, SqlFetchMode.Only))
+            )
+        )
+        query match
+            case select: SqlQuery.Select =>
+                select.copy(limit = limit)
+            case set: SqlQuery.Set =>
+                set.copy(limit = limit)
+            case values: SqlQuery.Values =>
+                values.copy(limit = limit)
+            case withQuery: SqlQuery.With =>
+                withQuery.copy(query = pageDataAst(withQuery.query, offset, fetch))
 
     private def ignoreFailure(body: => Unit): Unit =
         try

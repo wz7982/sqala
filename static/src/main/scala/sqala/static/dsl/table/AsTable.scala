@@ -1,151 +1,78 @@
 package sqala.static.dsl.table
 
-import sqala.ast.expr.SqlExpr
-import sqala.ast.table.SqlJoinType
-import sqala.ir.{IrExpr, IrQuery, IrTable}
-import sqala.metadata.{AsSqlExprs, FetchCompanion, TableMacro, TableMetaData}
-import sqala.static.dsl.*
+import sqala.static.dsl.FuncTable
 import sqala.static.dsl.statement.query.Query
-import sqala.util.NonEmptyList
 
-import scala.NamedTuple.NamedTuple
 import scala.annotation.{implicitAmbiguous, implicitNotFound}
-import scala.compiletime.{error, summonInline}
-import scala.deriving.Mirror
 import scala.util.NotGiven
 
 /**
- * Used by `from` to lift various DSL types into a table reference
- * and its IR node. `CL` is the current query context level, used for
- * scope validation.
+ * Type-level mapping from a DSL source type to its row type.
+ * Semantic validation that depends on the source tree is performed by the
+ * compiler macros; this type class only carries the resulting row type.
  */
-@implicitAmbiguous("This value cannot be converted to a table.")
-@implicitNotFound("This value cannot be converted to a table.")
-trait AsTable[T, CL <: Int]:
+@implicitAmbiguous("Type ${T} cannot be converted to a table.")
+@implicitNotFound(
+    "Type ${T} cannot be converted to a table. " +
+    "Supported table sources are: an entity type parameter (`from[T]`), `tableRef[T]`, a query subquery, " +
+    "a values sequence, or a WITH item. " +
+    "The row type of a table source must not be a tuple; " +
+    "use a NamedTuple, case class DTO, or a single value instead."
+)
+trait AsTable[T]:
     /**
-     * The table reference type.
+     * The row type produced by the table source.
      */
     type R
 
-    /**
-     * The kind tuple of the outer query.
-     */
-    type OKS <: Tuple
-
-    /**
-     * Converts the value to a table reference and its AST.
-     */
-    def asTable(x: T): (R, IrTable)
-
 object AsTable:
-    type Aux[T, CL <: Int, O, OOKS <: Tuple] = AsTable[T, CL]:
+    type Aux[T, O] = AsTable[T]:
         type R = O
 
-        type OKS = OOKS
-
-    given entity[O, CL <: Int](using
-        na: NotGiven[O <:< AnyTable],
-        nt: NotGiven[O <:< Tuple],
-        nq: NotGiven[O <:< Query[?, ?, ?, ?]],
-        ns: NotGiven[O <:< Seq[?]],
-        fc: FetchCompanion[O]
-    ): Aux[O, CL, Table[fc.R, Column, CL], EmptyTuple] =
-        new AsTable[O, CL]:
-            type R = Table[fc.R, Column, CL]
-
-            type OKS = EmptyTuple
-
-            def asTable(x: O): (R, IrTable) =
-                val metaData = fc.metaData
-                val irTable = IrTable.Ident(metaData.tableName, Nil)
-                val table = Table[fc.R, Column, CL](
-                    irTable,
-                    metaData
-                )
-                (table, irTable)
-
-    given subquery[N <: Tuple, V <: Tuple, TOKS <: Tuple, L <: Int, S <: QuerySize, Q <: Query[NamedTuple[N, V], TOKS, L, S], CL <: Int](using
-        p: AsTableParam[V, CL],
-        vss: ValidateSubqueryScope[L, CL]
-    ): Aux[Q, CL, MappedTable[N, WrapToTuple[p.R], false, CL], TOKS] =
-        new AsTable[Q, CL]:
-            type R = MappedTable[N, WrapToTuple[p.R], false, CL]
-
-            type OKS = TOKS
-
-            def asTable(x: Q): (R, IrTable) =
-                val irTable =
-                    IrTable.Subquery(
-                        false,
-                        x.tree,
-                        Nil
-                    )
-                val table = MappedTable[N, V, false, CL](irTable)
-                (table, irTable)
-
-    inline given values[T <: Product, S <: Seq[T], CL <: Int](using p: Mirror.ProductOf[T]): Aux[S, CL, Table[T, Column, CL], EmptyTuple] =
-        val metaData = TableMacro.tableMetaData[T]
-        val instances = summonInline[AsSqlExprs[p.MirroredElemTypes]]
-        createValues[T, S, CL](
-            metaData,
-            (datum: T) => instances.asSqlExprs(Tuple.fromProductTyped(datum), false)
-        )
-
-    private def createValues[T <: Product, S <: Seq[T], CL <: Int](
-        metaData: TableMetaData,
-        asExprs: T => List[SqlExpr]
-    ): Aux[S, CL, Table[T, Column, CL], EmptyTuple] =
-        new AsTable[S, CL]:
-            type R = Table[T, Column, CL]
-
-            type OKS = EmptyTuple
-
-            def asTable(x: S): (R, IrTable) =
-                require(x.nonEmpty, "Values table must have at least one row.")
-                val exprList = x.toList.map: datum =>
-                    val row = asExprs(datum).map(e => IrExpr.Native(e))
-                    require(row.nonEmpty, "Values table must have at least one column.")
-                    NonEmptyList(row.head, row.tail)
-                val values = IrQuery.Values(NonEmptyList(exprList.head, exprList.tail), Nil, None)
-                val table = IrTable.Subquery(false, values, metaData.columns.toList)
-                (Table[T, Column, CL](table, metaData), table)
-
-    inline given joinPart[T, TOKS <: Tuple, CL <: Int]: Aux[JoinPart[T, TOKS, CL], CL, T, TOKS] =
-        error("Join table must have an on clause.")
-
-    given joinTable[T, TOKS <: Tuple, CL <: Int]: Aux[FromJoin[T, TOKS, CL], CL, T, TOKS] =
-        new AsTable[FromJoin[T, TOKS, CL], CL]:
+    given table[T](using
+        notTuple: NotGiven[T <:< Tuple]
+    ): Aux[Table[T], T] =
+        new AsTable[Table[T]]:
             type R = T
 
-            type OKS = TOKS
+    given matchRecognize[O](using
+        notTuple: NotGiven[O <:< Tuple]
+    ): Aux[MatchRecognizeTable[O], O] =
+        new AsTable[MatchRecognizeTable[O]]:
+            type R = O
 
-            def asTable(x: FromJoin[T, TOKS, CL]): (R, IrTable) =
-                (x.params, x.table)
+    given values[T <: Product, S <: Seq[T]](using
+        notTuple: NotGiven[T <:< Tuple]
+    ): Aux[S, T] =
+        new AsTable[S]:
+            type R = T
 
-    given tuple[H, T <: Tuple, CL <: Int](using
-        ah: AsTable[H, CL],
-        at: AsTable[T, CL],
-        c: CombineKindTuple[ah.OKS, at.OKS]
-    ): Aux[H *: T, CL, ah.R *: WrapToTuple[at.R], c.R] =
-        new AsTable[H *: T, CL]:
-            type R = ah.R *: WrapToTuple[at.R]
+    given subquery[T, Q <: Query[T]](using
+        notTuple: NotGiven[T <:< Tuple]
+    ): Aux[Q, T] =
+        new AsTable[Q]:
+            type R = T
 
-            type OKS = c.R
+    given withItem[T](using
+        notTuple: NotGiven[T <:< Tuple]
+    ): Aux[WithItem[T], T] =
+        new AsTable[WithItem[T]]:
+            type R = T
 
-            def asTable(x: H *: T): (R, IrTable) =
-                val (headParam, headTable) = ah.asTable(x.head)
-                val (tailParam, tailTable) = at.asTable(x.tail)
-                val param = headParam *: wrapToTuple(tailParam)
-                val table = IrTable.Join(headTable, SqlJoinType.Cross, tailTable, None)
-                (param, table)
+    given jsonTable[O](using
+        notTuple: NotGiven[O <:< Tuple]
+    ): Aux[JsonTableSource[O], O] =
+        new AsTable[JsonTableSource[O]]:
+            type R = O
 
-    given tuple1[H, CL <: Int](using
-        ah: AsTable[H, CL]
-    ): Aux[H *: EmptyTuple, CL, ah.R, ah.OKS] =
-        new AsTable[H *: EmptyTuple, CL]:
-            type R = ah.R
+    given tableFunction[O](using
+        notTuple: NotGiven[O <:< Tuple]
+    ): Aux[FuncTable[O], O] =
+        new AsTable[FuncTable[O]]:
+            type R = O
 
-            type OKS = ah.OKS
-
-            def asTable(x: H *: EmptyTuple): (R, IrTable) =
-                ah.asTable(x.head)
+    given graphTable[O](using
+        notTuple: NotGiven[O <:< Tuple]
+    ): Aux[GraphTable[O], O] =
+        new AsTable[GraphTable[O]]:
+            type R = O

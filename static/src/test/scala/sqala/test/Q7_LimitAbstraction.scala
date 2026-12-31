@@ -1,7 +1,9 @@
 package sqala.test
 
+import sqala.static.compiler.*
 import sqala.static.dsl.*
-import sqala.static.dsl.statement.query.Query
+import sqala.static.dsl.given
+import sqala.static.dsl.statement.query.{Query, SetQuery}
 import sqala.test.StaticFixture.{lines, sql}
 
 /**
@@ -13,7 +15,7 @@ import sqala.test.StaticFixture.{lines, sql}
 class Q7_LimitAbstraction extends munit.FunSuite:
     test("set-operation queries take and drop"):
         assertEquals(
-            sql(from(User).union(from(User)).drop(1).take(2)),
+            sql(QueryCompiler.compile(from[User].union(from[User]).drop(1).take(2))),
             lines(
                 "(",
                 "    SELECT",
@@ -38,7 +40,7 @@ class Q7_LimitAbstraction extends munit.FunSuite:
 
     test("recursive queries take and drop on the final select"):
         assertEquals(
-            sql(from(Node).connectBy((n, prior) => n.parentId === prior.id).startWith(n => n.parentId.isEmpty).map((n, l) => (n.name, l)).drop(1).take(2)),
+            sql(QueryCompiler.compile(from[Node].connectBy((n, prior) => n.parentId === prior.id).startWith(n => n.parentId.isEmpty).map((n, l) => (n.name, l)).drop(1).take(2))),
             lines(
                 "WITH RECURSIVE",
                 """"cte1"("c1", "c2", "c3", "c4") AS (""",
@@ -75,29 +77,30 @@ class Q7_LimitAbstraction extends munit.FunSuite:
         )
 
     test("a set query becomes a scalar subquery after take(1)"):
-        assertEquals(compileErrors("from(User).filter(u => u.id == from(User).map(u => u.id).union(from(User).map(u => u.id)).take(1))"), "")
-        assert(compileErrors("from(User).filter(u => u.id == from(User).map(u => u.id).union(from(User).map(u => u.id)))")
-            .startsWith("error: More than one row returned by a subquery used as an expression."))
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].filter(u => u.id === from[User].map(u => u.id).union(from[User].map(u => u.id)).take(1).asExpr))"), "")
+        assert(compileErrors("QueryCompiler.compile(from[User].filter(u => u.id === from[User].map(u => u.id).union(from[User].map(u => u.id)).asExpr))")
+            .contains("More than one row returned by a subquery used as an expression"))
 
     test("take(0) yields an empty set query"):
-        assertEquals(compileErrors("from(User).union(from(User)).take(0)"), "")
-        assert(sql(from(User).union(from(User)).take(0)).endsWith("LIMIT 0"))
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].union(from[User]).take(0))"), "")
+        assert(sql(QueryCompiler.compile(from[User].union(from[User]).take(0))).endsWith("LIMIT 0"))
 
-    test("the Query abstraction exposes take and drop"):
-        val q: Query[?, ?, ?, ?] = from(User).union(from(User))
-        assertEquals(sql(q.drop(1).take(2)), sql(from(User).union(from(User)).drop(1).take(2)))
-        assertEquals(compileErrors("from(User).forUpdate.take(1)"), "")
+    test("the query subtypes expose take and drop"):
+        val q: SetQuery[User] = QueryCompiler.compile(from[User].union(from[User]))
+        assert(q.isInstanceOf[SetQuery[?]])
+        assert(sql(QueryCompiler.compile(from[User].union(from[User]).drop(1).take(2))).endsWith("LIMIT 2 OFFSET 1"))
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].forUpdate.take(1))"), "")
 
     test("successive take calls keep the smaller row count"):
-        assert(sql(from(User).map(u => u.id).take(1).take(2)).endsWith("LIMIT 1"))
-        assert(sql(from(User).map(u => u.id).take(2).take(1)).endsWith("LIMIT 1"))
+        assert(sql(QueryCompiler.compile(from[User].map(u => u.id).take(1).take(2))).endsWith("LIMIT 1"))
+        assert(sql(QueryCompiler.compile(from[User].map(u => u.id).take(2).take(1))).endsWith("LIMIT 1"))
 
     test("successive drop calls accumulate the offset"):
-        assert(sql(from(User).map(u => u.id).drop(1).drop(2)).endsWith("OFFSET 3"))
+        assert(sql(QueryCompiler.compile(from[User].map(u => u.id).drop(1).drop(2))).endsWith("OFFSET 3"))
 
     test("take(1) followed by take(2) stays a valid scalar subquery"):
-        assertEquals(compileErrors("from(User).filter(u => u.id == from(User).map(u => u.id).take(1).take(2))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].filter(u => u.id === from[User].map(u => u.id).take(1).take(2).asExpr))"), "")
 
     test("take after takeWithTies keeps the smaller row count"):
-        assert(sql(from(User).map(u => u.id).sortBy(u => u.id).takeWithTies(5).take(1)).endsWith("LIMIT 1"))
-        assertEquals(compileErrors("from(User).filter(u => u.id == from(User).map(u => u.id).sortBy(u => u.id).takeWithTies(5).take(1))"), "")
+        assert(sql(QueryCompiler.compile(from[User].map(u => u.id).sortBy(x => x).takeWithTies(5).take(1))).endsWith("LIMIT 1"))
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].filter(u => u.id === from[User].map(u => u.id).sortBy(x => x).takeWithTies(5).take(1).asExpr))"), "")

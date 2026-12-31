@@ -1,6 +1,8 @@
 package sqala.test
 
+import sqala.static.compiler.*
 import sqala.static.dsl.*
+import sqala.static.dsl.given
 import sqala.test.StaticFixture.*
 
 /**
@@ -11,7 +13,7 @@ import sqala.test.StaticFixture.*
 class F2_MathFunc extends munit.FunSuite:
     test("trigonometric functions print the expected sql"):
         assertEquals(
-            sql(from(Wide).map(w => (a = cos(w.id), b = tan(w.id), c = asin(w.id), d = acos(w.id), e = atan(w.id)))),
+            sql(QueryCompiler.compile(from[Wide].map(w => (a = cos(w.id), b = tan(w.id), c = asin(w.id), d = acos(w.id), e = atan(w.id))))),
             lines(
                 "SELECT",
                 """    COS("t1"."id") AS "c1",""",
@@ -26,7 +28,7 @@ class F2_MathFunc extends munit.FunSuite:
 
     test("hyperbolic functions print the expected sql"):
         assertEquals(
-            sql(from(Wide).map(w => (a = sinh(w.id), b = cosh(w.id), c = tanh(w.id)))),
+            sql(QueryCompiler.compile(from[Wide].map(w => (a = sinh(w.id), b = cosh(w.id), c = tanh(w.id))))),
             lines(
                 "SELECT",
                 """    SINH("t1"."id") AS "c1",""",
@@ -39,7 +41,7 @@ class F2_MathFunc extends munit.FunSuite:
 
     test("logarithmic and exponential functions print the expected sql"):
         assertEquals(
-            sql(from(Wide).map(w => (a = log(w.id, 2), b = log10(w.id), c = exp(w.id)))),
+            sql(QueryCompiler.compile(from[Wide].map(w => (a = log(w.id, 2), b = log10(w.id), c = exp(w.id))))),
             lines(
                 "SELECT",
                 """    LOG("t1"."id", 2) AS "c1",""",
@@ -52,7 +54,7 @@ class F2_MathFunc extends munit.FunSuite:
 
     test("width bucket prints the expected sql"):
         assertEquals(
-            sql(from(Wide).map(w => widthBucket(w.id, 1, 10, 3))),
+            sql(QueryCompiler.compile(from[Wide].map(w => widthBucket(w.id, 1, 10, 3)))),
             lines(
                 "SELECT",
                 """    WIDTH_BUCKET("t1"."id", 1, 10, 3) AS "c1"""",
@@ -63,7 +65,7 @@ class F2_MathFunc extends munit.FunSuite:
 
     test("abs, mod, sin and ln print the expected sql"):
         assertEquals(
-            sql(from(Wide).map(w => (a = abs(w.id), b = mod(w.id, 2), c = sin(w.id), d = ln(w.id)))),
+            sql(QueryCompiler.compile(from[Wide].map(w => (a = abs(w.id), b = mod(w.id, 2), c = sin(w.id), d = ln(w.id))))),
             lines(
                 "SELECT",
                 """    ABS("t1"."id") AS "c1",""",
@@ -77,7 +79,7 @@ class F2_MathFunc extends munit.FunSuite:
 
     test("power, sqrt, floor, ceil and round print the expected sql"):
         assertEquals(
-            sql(from(Wide).map(w => (a = power(w.id, 2), b = sqrt(w.id), c = floor(w.id), d = ceil(w.id), e = round(w.id, 2)))),
+            sql(QueryCompiler.compile(from[Wide].map(w => (a = power(w.id, 2), b = sqrt(w.id), c = floor(w.id), d = ceil(w.id), e = round(w.id, 2))))),
             lines(
                 "SELECT",
                 """    POWER("t1"."id", 2) AS "c1",""",
@@ -91,96 +93,96 @@ class F2_MathFunc extends munit.FunSuite:
         )
 
     test("transcendental functions yield an optional decimal"):
-        assertEquals(compileErrors("from(Nums).map(n => expect[Option[BigDecimal]](cos(n.i)))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => expect[Option[BigDecimal]](tan(n.d)))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => expect[Option[BigDecimal]](sinh(n.f)))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => expect[Option[BigDecimal]](cosh(n.l)))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => expect[Option[BigDecimal]](tanh(n.bd)))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => expect[Option[BigDecimal]](asin(n.i)))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => expect[Option[BigDecimal]](acos(n.i)))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => expect[Option[BigDecimal]](atan(n.i)))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => expect[Option[BigDecimal]](log(n.i, 2)))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => expect[Option[BigDecimal]](log10(n.i)))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => expect[Option[BigDecimal]](exp(n.i)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => (cos(n.i): Option[BigDecimal])))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => (tan(n.d): Option[BigDecimal])))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => (sinh(n.f): Option[BigDecimal])))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => (cosh(n.l): Option[BigDecimal])))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => (tanh(n.bd): Option[BigDecimal])))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => (asin(n.i): Option[BigDecimal])))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => (acos(n.i): Option[BigDecimal])))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => (atan(n.i): Option[BigDecimal])))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => (log(n.i, 2): Option[BigDecimal])))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => (log10(n.i): Option[BigDecimal])))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => (exp(n.i): Option[BigDecimal])))"), "")
 
     test("width bucket yields an optional int"):
-        assertEquals(compileErrors("from(Wide).map(w => expect[Option[Int]](widthBucket(w.id, 1, 10, 3)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => (widthBucket(w.id, 1, 10, 3): Option[Int])))"), "")
 
     test("math functions accept numeric operand forms"):
-        assertEquals(compileErrors("from(Nums).map(n => cos(1))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => cos(n.i))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => cos(n.oi))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => cos(n.i + 1))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => cos(from(Nums).map(x => max(x.i))))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => log(n.i, n.l))"), "")
-        assertEquals(compileErrors("from(Nums).map(n => widthBucket(n.i, n.l, n.d, n.bd))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => cos(1)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => cos(n.i)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => cos(n.oi)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => cos(n.i + 1)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => cos(from[Nums].map(x => max(x.i)).asExpr)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => log(n.i, n.l)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Nums].map(n => widthBucket(n.i, n.l, n.d, n.bd)))"), "")
 
     test("math functions reject a non-numeric operand"):
         assertEquals(
-            messages(compileErrors("from(Texts).map(t => cos(t.s))")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("QueryCompiler.compile(from[Texts].map(t => cos(t.s)))")),
+            List("Type String cannot be converted to SQL numeric.")
         )
         assertEquals(
-            messages(compileErrors("from(Wide).map(w => tan(w.flag))")),
-            List("The arguments type should be numeric, but got scala.Boolean.")
+            messages(compileErrors("QueryCompiler.compile(from[Wide].map(w => tan(w.flag)))")),
+            List("Type Boolean cannot be converted to SQL numeric.")
         )
         assertEquals(
-            messages(compileErrors("from(Times).map(t => exp(t.dt))")),
-            List("The arguments type should be numeric, but got java.time.LocalDate.")
+            messages(compileErrors("QueryCompiler.compile(from[Times].map(t => exp(t.dt)))")),
+            List("Type java.time.LocalDate cannot be converted to SQL numeric.")
         )
         assertEquals(
-            messages(compileErrors("from(Texts).map(t => sinh(t.s))")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("QueryCompiler.compile(from[Texts].map(t => sinh(t.s)))")),
+            List("Type String cannot be converted to SQL numeric.")
         )
         assertEquals(
-            messages(compileErrors("from(Texts).map(t => cosh(t.s))")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("QueryCompiler.compile(from[Texts].map(t => cosh(t.s)))")),
+            List("Type String cannot be converted to SQL numeric.")
         )
         assertEquals(
-            messages(compileErrors("from(Texts).map(t => tanh(t.s))")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("QueryCompiler.compile(from[Texts].map(t => tanh(t.s)))")),
+            List("Type String cannot be converted to SQL numeric.")
         )
         assertEquals(
-            messages(compileErrors("from(Texts).map(t => asin(t.s))")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("QueryCompiler.compile(from[Texts].map(t => asin(t.s)))")),
+            List("Type String cannot be converted to SQL numeric.")
         )
         assertEquals(
-            messages(compileErrors("from(Texts).map(t => acos(t.s))")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("QueryCompiler.compile(from[Texts].map(t => acos(t.s)))")),
+            List("Type String cannot be converted to SQL numeric.")
         )
         assertEquals(
-            messages(compileErrors("from(Texts).map(t => atan(t.s))")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("QueryCompiler.compile(from[Texts].map(t => atan(t.s)))")),
+            List("Type String cannot be converted to SQL numeric.")
         )
         assertEquals(
-            messages(compileErrors("from(Texts).map(t => log10(t.s))")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("QueryCompiler.compile(from[Texts].map(t => log10(t.s)))")),
+            List("Type String cannot be converted to SQL numeric.")
         )
 
     test("log checks both argument positions"):
         assertEquals(
-            messages(compileErrors("from(Texts).map(t => log(t.s, 2))")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("QueryCompiler.compile(from[Texts].map(t => log(t.s, 2)))")),
+            List("Type String cannot be converted to SQL numeric.")
         )
         assertEquals(
-            messages(compileErrors("""from(Wide).map(w => log(w.id, "x"))""")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("""QueryCompiler.compile(from[Wide].map(w => log(w.id, "x")))""")),
+            List("Type String cannot be converted to SQL numeric.")
         )
 
     test("width bucket checks all four argument positions"):
         assertEquals(
-            messages(compileErrors("""from(Wide).map(w => widthBucket(w.name, 1, 10, 3))""")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("""QueryCompiler.compile(from[Wide].map(w => widthBucket(w.name, 1, 10, 3)))""")),
+            List("Type String cannot be converted to SQL numeric.")
         )
         assertEquals(
-            messages(compileErrors("""from(Wide).map(w => widthBucket(w.id, "x", 10, 3))""")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("""QueryCompiler.compile(from[Wide].map(w => widthBucket(w.id, "x", 10, 3)))""")),
+            List("Type String cannot be converted to SQL numeric.")
         )
         assertEquals(
-            messages(compileErrors("""from(Wide).map(w => widthBucket(w.id, 1, "x", 3))""")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("""QueryCompiler.compile(from[Wide].map(w => widthBucket(w.id, 1, "x", 3)))""")),
+            List("Type String cannot be converted to SQL numeric.")
         )
         assertEquals(
-            messages(compileErrors("""from(Wide).map(w => widthBucket(w.id, 1, 10, "x"))""")),
-            List("The arguments type should be numeric, but got java.lang.String.")
+            messages(compileErrors("""QueryCompiler.compile(from[Wide].map(w => widthBucket(w.id, 1, 10, "x")))""")),
+            List("Type String cannot be converted to SQL numeric.")
         )

@@ -1,309 +1,95 @@
 package sqala.static.dsl.statement.query
 
-import sqala.ast.expr.{SqlBinaryOperator, SqlExpr}
-import sqala.ast.limit.SqlFetchMode
-import sqala.ast.quantifier.SqlQuantifier
-import sqala.ast.statement.*
-import sqala.ir.*
-import sqala.metadata.SqlBoolean
-import sqala.static.dsl.*
-import sqala.static.dsl.table.{AsTableParam, MappedTable}
-import sqala.util.NonEmptyList
+import sqala.ast.statement.SqlQuery
+import sqala.static.dsl.table.WithItem
+import sqala.static.dsl.{CompileTimeOnlyError, WrapToTuple}
 
-import scala.NamedTuple.NamedTuple
+import scala.annotation.compileTimeOnly
+import scala.util.NotGiven
 
 /**
- * A hierarchical recursive query created by `connectBy`. Converts to a
- * standard `WITH RECURSIVE` CTE at SQL generation time.
+ * A query with a `WITH` clause.
  */
-final class ConnectBy[T, C, OKS <: Tuple, L <: Int](
-    private[sqala] val row: T,
-    private[sqala] val cteRow: C,
-    private[sqala] val stepCte: IrTable,
-    private[sqala] val finalCte: IrTable,
-    private[sqala] val seedTree: IrQuery.Select,
-    private[sqala] val stepTree: IrQuery.Select
-)(using private[sqala] val qc: QueryContext[L]):
-    given ConnectByContext = ConnectByContext()
-
+final class WithQuery[T](query: SqlQuery) extends Query[T](query):
     /**
-     * Specifies the root-level condition for starting recursion.
-     * Maps to the base `WHERE` clause of the CTE.
+     * Skips the first `n` rows of the result.
      *
      * {{{
-     * from(Comment).connectBy((c, prior) => c.parentId === prior.id)
-     *     .startWith(c => c.parentId.isEmpty)
+     * withQuery(from[User]).query(q => from(q).map(r => r.name)).drop(1)
      * }}}
      */
-    def startWith[F](f: QueryContext[L] ?=> ConnectByContext ?=> T => F)(using
-        a: AsExpr[F, L],
-        b: ValidateArgType[SqlBoolean, a.R, "boolean"],
-        kt: KindToTuple[a.K],
-        i: CanInSimpleClause[kt.R, "startWith"],
-        e: ExcludeCurrentLevelColumn[kt.R, L],
-        c: CombineKindTuple[OKS, e.R]
-    ): ConnectBy[T, C, c.R, L] =
-        ConnectBy(
-            row,
-            cteRow,
-            stepCte,
-            finalCte,
-            seedTree.addWhere(a.asExpr(f(row)).expr),
-            stepTree
-        )
+    @compileTimeOnly("Method `drop` can only be used at compile time.")
+    def drop(n: Int): WithQuery[T] =
+        throw new CompileTimeOnlyError("drop")
 
     /**
-     * Limits the recursion depth. Maps to a filter on the pseudo
-     * `LEVEL` column.
+     * Limits the result to at most `n` rows.
      *
      * {{{
-     * from(Comment).connectBy(...).startWith(...).maxDepth(5)
+     * withQuery(from[User]).query(q => from(q).map(r => r.name)).take(10)
      * }}}
      */
-    def maxDepth(n: Int): ConnectBy[T, C, OKS, L] =
-        val cond = IrExpr.Binary(
-            IrExpr.Column(Some(stepCte), seedTree.select.toList.last.alias),
-            SqlBinaryOperator.LessThanEqual,
-            IrExpr.Native(SqlExpr.NumberLiteral(n))
-        )
-        ConnectBy(
-            row,
-            cteRow,
-            stepCte,
-            finalCte,
-            seedTree,
-            stepTree.addWhere(cond)
-        )
+    @compileTimeOnly("Method `take` can only be used at compile time.")
+    def take(n: Int): WithQuery[T] =
+        throw new CompileTimeOnlyError("take")
 
     /**
-     * Defines the projection of the recursive CTE rows, i.e. the columns
-     * carried through each level, before the final `map`.
-     *
-     * The first parameter list is the `seed` projection (the rows selected
-     * by `startWith`); the second is the `step` projection, which computes
-     * each subsequent row from the current row `c`, the previous level
-     * `prior`, and the current depth `level` (starting from 1).
-     *
-     * If `preMap` is omitted, the CTE carries all source columns plus
-     * `level` automatically.
+     * Limits the result to at most `n` rows including ties.
      *
      * {{{
-     * val postId = 1
-     *
-     * from(Comment)
-     *     .filter(c => c.postId === postId)
-     *     .connectBy((c, prior) => c.parentId === prior.id)
-     *     .startWith(c => c.parentId.isEmpty)
-     *     .preMap(
-     *         c => (id = c.id, content = c.content, parentId = c.parentId)
-     *     )(
-     *         (c, prior, level) => (id = c.id, content = c.content, parentId = c.parentId)
-     *     )
-     *     .map((c, level) => (id = c.id, content = c.content, level = level))
-     * }}}
-     *
-     * Because `step` can read the previous level through `prior`, derived
-     * columns can be accumulated down the tree. Here every comment keeps
-     * the id of its root comment:
-     *
-     * {{{
-     * from(Comment)
-     *     .filter(c => c.postId === postId)
-     *     .connectBy((c, prior) => c.parentId === prior.id)
-     *     .startWith(c => c.parentId.isEmpty)
-     *     .preMap(
-     *         c => (id = c.id, content = c.content, rootId = c.id)
-     *     )(
-     *         (c, prior, level) => (id = c.id, content = c.content, rootId = prior.rootId)
-     *     )
-     *     .map((c, level) => (id = c.id, content = c.content, rootId = c.rootId, level = level))
+     * withQuery(from[User]).query(q => from(q).map(r => r.name)).sortBy(x => x).takeWithTies(10)
      * }}}
      */
-    inline def preMap[N <: Tuple, V <: Tuple, UN <: Tuple, UV <: Tuple](
-        seed: QueryContext[L] ?=> T => NamedTuple[N, V]
-    )(using
-        a: AsMap[NamedTuple[N, V], L],
-        p: AsTableParam[V, L]
-    )(
-        step: QueryContext[L] ?=> (T, MappedTable[N, WrapToTuple[p.R], false, L], Expr[Int, Column[L]]) => NamedTuple[UN, UV]
-    )(using
-        au: AsMap[NamedTuple[UN, UV], L],
-        u: Union[V, UV, L],
-        up: AsTableParam[WrapToTuple[u.R], L]
-    ): ConnectBy[T, MappedTable[N, WrapToTuple[up.R], false, L], OKS, L] =
-        val seedItems = a.asSelectItems(seed(row), 1)
-        val levelName = s"c${seedItems.size + 1}"
-        val stepPrior = MappedTable[N, V, false, L](stepCte)
-        val finalRow = MappedTable[N, WrapToTuple[u.R], false, L](finalCte)
-        val stepItems = au.asSelectItems(
-            step(
-                row,
-                stepPrior,
-                Expr(IrExpr.Binary(
-                    IrExpr.Column(Some(stepCte), levelName),
-                    SqlBinaryOperator.Plus,
-                    IrExpr.Native(SqlExpr.NumberLiteral(1))
-                ))
-            ),
-            1
-        )
-        val newSeedTree = seedTree.copy(
-            select = seedItems :+ IrSelectItem(IrExpr.Native(SqlExpr.NumberLiteral(1)), levelName)
-        )
-        val newStepTree = stepTree.copy(
-            select = stepItems :+ IrSelectItem(
-                IrExpr.Binary(
-                    IrExpr.Column(Some(stepCte), levelName),
-                    SqlBinaryOperator.Plus,
-                    IrExpr.Native(SqlExpr.NumberLiteral(1))
-                ),
-                levelName
-            )
-        )
-        ConnectBy(row, finalRow, stepCte, finalCte, newSeedTree, newStepTree)
+    @compileTimeOnly("Method `takeWithTies` can only be used at compile time.")
+    def takeWithTies(n: Int): WithQuery[T] =
+        throw new CompileTimeOnlyError("takeWithTies")
 
     /**
-     * Projects the final result from the recursive CTE. Maps to
-     * `SELECT` on the CTE table, generating the complete `WITH RECURSIVE`
-     * query.
+     * Adds an `ORDER BY` clause.
      *
      * {{{
-     * from(Comment).connectBy((c, prior) => c.parentId === prior.id)
-     *     .startWith(c => c.parentId.isEmpty)
-     *     .map((c, level) => (id = c.id, content = c.content, level = level))
+     * withQuery(from[User]).query(q => from(q).map(r => r.name)).sortBy(x => x)
      * }}}
      */
-    def map[M](f: QueryContext[L] ?=> ConnectByContext ?=> (C, Expr[Int, Column[L]]) => M)(using
-        a: AsMap[M, L],
-        e: ExcludeCurrentLevelColumn[a.KS, L],
-        i: CanInMap[a.KS, e.R, L],
-        c: CombineKindTuple[OKS, e.R],
-        an: AggNotNested[a.KS]
-    ): PlainWithQuery[a.R, C, a.KS, c.R, L, i.R] =
-        val level: Expr[Int, Column[L]] = Expr(IrExpr.Column(Some(finalCte), seedTree.select.toList.last.alias))
-        val mapped = f(cteRow, level)
-        val selectItems = a.asSelectItems(mapped, 1)
-        val unionTree = IrQuery.Set(seedTree, SqlSetOperator.Union(Some(SqlQuantifier.All)), stepTree, Nil, None)
-        val columns = seedTree.select.map(_.alias).toList
-        val finalSelect: IrQuery.Select = IrQuery.Select(None, selectItems, Some(finalCte), None, None, None, Nil, None, None)
-        PlainWithQuery(a.transform(mapped), cteRow, level, NonEmptyList(IrWithItem(columns, unionTree), Nil), true, finalSelect)
+    @compileTimeOnly("Method `sortBy` can only be used at compile time.")
+    def sortBy[S](f: T => S): WithQuery[T] =
+        throw new CompileTimeOnlyError("sortBy")
+
+    /**
+     * Conditionally adds an `ORDER BY` clause.
+     *
+     * {{{
+     * withQuery(from[User]).query(q => from(q).map(r => r.name)).sortByIf(onlyWhen)(x => x)
+     * }}}
+     */
+    @compileTimeOnly("Method `sortByIf` can only be used at compile time.")
+    def sortByIf[S](test: => Boolean)(f: T => S): WithQuery[T] =
+        throw new CompileTimeOnlyError("sortByIf")
 
 /**
- * A recursive `WITH RECURSIVE` query, produced by `connectBy`.
+ * A non-recursive `WITH` query builder.
  */
-sealed class WithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySize](
-    override private[sqala] val params: M,
-    private[sqala] val cteRow: T,
-    private[sqala] val level: Expr[Int, Column[L]],
-    private[sqala] val withItems: NonEmptyList[IrWithItem],
-    private[sqala] val recursive: Boolean,
-    private[sqala] val finalSelect: IrQuery.Select
-)(using
-    override private[sqala] val qc: QueryContext[L]
-) extends Query[M, OKS, L, S](params, IrQuery.With(recursive, withItems, finalSelect)):
-    override def drop(n: Int): WithQuery[M, T, PKS, OKS, L, S] =
-        WithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = addOffset(finalSelect.limit, n)))
-
+final class WithBuilder[I]:
     /**
-     * Limits the result to at most `n` rows. Maps to `LIMIT` or `FETCH NEXT`.
-     */
-    override def take(n: Int)(using
-        s: TakeSize[n.type, S]
-    ): WithQuery[M, T, PKS, OKS, L, s.R] =
-        WithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = minFetch(finalSelect.limit, n, SqlFetchMode.Only)))
-
-/**
- * A recursive query before `sortBy`.
- */
-final class PlainWithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySize](
-    override private[sqala] val params: M,
-    override private[sqala] val cteRow: T,
-    override private[sqala] val level: Expr[Int, Column[L]],
-    override private[sqala] val withItems: NonEmptyList[IrWithItem],
-    override private[sqala] val recursive: Boolean,
-    override private[sqala] val finalSelect: IrQuery.Select
-)(using
-    override private[sqala] val qc: QueryContext[L]
-) extends WithQuery[M, T, PKS, OKS, L, S](params, cteRow, level, withItems, recursive, finalSelect):
-    /**
-     * Adds an `ORDER BY` clause. The lambda receives the CTE row and
-     * the `level` expression, so both projected and non-projected
-     * columns plus `level` can be used.
+     * Adds a CTE item using previously defined CTE items.
      *
      * {{{
-     * from(Comment).connectBy(...).map((c, level) => (id = c.id, level = level))
-     *     .sortBy((c, level) => level.desc)
+     * withQuery(from[User]).add(q => from[Post]).query((u, p) => from(u).join(p).on((a, b) => a.id == b.userId).map((a, b) => a.name))
      * }}}
      */
-    def sortBy[SS](f: QueryContext[L] ?=> (T, Expr[Int, Column[L]]) => SS)(using
-        a: AsSort[SS, S, PKS, L],
-        e: ExcludeCurrentLevelColumn[a.KS, L],
-        c: CombineKindTuple[OKS, e.R],
-        an: AggNotNested[a.KS]
-    ): PlainSortedWithQuery[M, T, PKS, c.R, L, a.R] =
-        val sort = a.asSorts(f(cteRow, level))
-        PlainSortedWithQuery(
-            params,
-            cteRow,
-            level,
-            withItems,
-            recursive,
-            finalSelect.copy(orderBy = finalSelect.orderBy ++ sort.map(_.ordering))
-        )
-
-/**
- * A sorted recursive query, enabling `takeWithTies` in addition to
- * all `Query` operations.
- */
-sealed class SortedWithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySize](
-    override private[sqala] val params: M,
-    override private[sqala] val cteRow: T,
-    override private[sqala] val level: Expr[Int, Column[L]],
-    override private[sqala] val withItems: NonEmptyList[IrWithItem],
-    override private[sqala] val recursive: Boolean,
-    override private[sqala] val finalSelect: IrQuery.Select
-)(using
-    override private[sqala] val qc: QueryContext[L]
-) extends WithQuery[M, T, PKS, OKS, L, S](params, cteRow, level, withItems, recursive, finalSelect):
-    override def drop(n: Int): SortedWithQuery[M, T, PKS, OKS, L, S] =
-        SortedWithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = addOffset(finalSelect.limit, n)))
+    @compileTimeOnly("Method `add` can only be used at compile time.")
+    def add[R, Q <: Query[R]](f: I => Q)(using
+        notTuple: NotGiven[R <:< Tuple]
+    ): WithBuilder[Tuple.Concat[WrapToTuple[I], WithItem[R] *: EmptyTuple]] =
+        throw new CompileTimeOnlyError("add")
 
     /**
-     * Limits the result to at most `n` rows, including rows tied with
-     * the last row's sort key. Maps to `FETCH NEXT n ROWS WITH TIES`.
-     * A following `take` keeps the smaller row count.
+     * Defines the main query using all CTE items.
+     *
+     * {{{
+     * withQuery(from[User]).query(q => from(q).filter(r => r.id == 1).map(r => r.name))
+     * }}}
      */
-    def takeWithTies(n: Int): WithQuery[M, T, PKS, OKS, L, ManyRows] =
-        WithQuery(params, cteRow, level, withItems, recursive, finalSelect.copy(limit = minFetch(finalSelect.limit, n, SqlFetchMode.WithTies)))
-
-/**
- * A sorted recursive query after `sortBy`.
- */
-final class PlainSortedWithQuery[M, T, PKS <: Tuple, OKS <: Tuple, L <: Int, S <: QuerySize](
-    override private[sqala] val params: M,
-    override private[sqala] val cteRow: T,
-    override private[sqala] val level: Expr[Int, Column[L]],
-    override private[sqala] val withItems: NonEmptyList[IrWithItem],
-    override private[sqala] val recursive: Boolean,
-    override private[sqala] val finalSelect: IrQuery.Select
-)(using
-    override private[sqala] val qc: QueryContext[L]
-) extends SortedWithQuery[M, T, PKS, OKS, L, S](params, cteRow, level, withItems, recursive, finalSelect):
-    /**
-     * Adds an `ORDER BY` clause. Multiple calls accumulate.
-     */
-    def sortBy[SS](f: QueryContext[L] ?=> (T, Expr[Int, Column[L]]) => SS)(using
-        a: AsSort[SS, S, PKS, L],
-        e: ExcludeCurrentLevelColumn[a.KS, L],
-        c: CombineKindTuple[OKS, e.R],
-        an: AggNotNested[a.KS]
-    ): PlainSortedWithQuery[M, T, PKS, c.R, L, a.R] =
-        val sort = a.asSorts(f(cteRow, level))
-        PlainSortedWithQuery(
-            params,
-            cteRow,
-            level,
-            withItems,
-            recursive,
-            finalSelect.copy(orderBy = finalSelect.orderBy ++ sort.map(_.ordering))
-        )
+    @compileTimeOnly("Method `query` can only be used at compile time.")
+    def query[R, Q <: Query[R]](f: I => Q): WithQuery[R] =
+        throw new CompileTimeOnlyError("query")

@@ -1,20 +1,20 @@
 package sqala.static.dsl
 
-import sqala.ast.quantifier.SqlQuantifier
-import sqala.ir.IrExpr
 import sqala.metadata.{AsSqlExpr, SqlNumber, SqlString}
+
+import scala.annotation.compileTimeOnly
 
 /**
  * Counts all rows. Maps to `COUNT(*)`.
  *
  * {{{
- * from(Post).map(p => count())
+ * from[Post].map(p => count())
  * }}}
  */
-def count[CL <: Int]()(using QueryContext[CL]): AggExpr[Long, EmptyTuple] =
-    AggExpr(
-        IrExpr.CountAsteriskFunc(None)
-    )
+@aggFunction("COUNT")
+@compileTimeOnly("Method `count` can only be used at compile time.")
+def count(): Long =
+    throw new CompileTimeOnlyError("count")
 
 /**
  * Counts non-null values of an expression. Maps to `COUNT(expr)`.
@@ -22,25 +22,13 @@ def count[CL <: Int]()(using QueryContext[CL]): AggExpr[Long, EmptyTuple] =
  * not allowed in aggregate calls are rejected at compile time.
  *
  * {{{
- * from(Post).map(p => count(p.likeCount))
+ * from[Post].map(p => count(p.likeCount))
  * }}}
  */
-def count[T, CL <: Int](x: T)(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL],
-    kt: KindToTuple[a.K],
-    i: CanInAgg[kt.R, CL]
-): AggExpr[Long, kt.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "COUNT",
-            a.asExpr(x).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("COUNT")
+@compileTimeOnly("Method `count` can only be used at compile time.")
+def count[T: AsSqlExpr](x: T): Long =
+    throw new CompileTimeOnlyError("count")
 
 /**
  * Counts distinct non-null values of an expression. Maps to
@@ -49,25 +37,13 @@ def count[T, CL <: Int](x: T)(using
  * at compile time.
  *
  * {{{
- * from(Post).map(p => countDistinct(p.likeCount))
+ * from[Post].map(p => countDistinct(p.likeCount))
  * }}}
  */
-def countDistinct[T, CL <: Int](x: T)(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL],
-    kt: KindToTuple[a.K],
-    i: CanInAgg[kt.R, CL]
-): AggExpr[Long, kt.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            Some(SqlQuantifier.Distinct),
-            "COUNT",
-            a.asExpr(x).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("COUNT")
+@compileTimeOnly("Method `countDistinct` can only be used at compile time.")
+def countDistinct[T](x: T): Long =
+    throw new CompileTimeOnlyError("countDistinct")
 
 /**
  * Computes the sum of a numeric expression. Maps to `SUM(expr)`.
@@ -77,26 +53,13 @@ def countDistinct[T, CL <: Int](x: T)(using
  * compile time.
  *
  * {{{
- * from(Post).map(p => sum(p.likeCount))
+ * from[Post].map(p => sum(p.likeCount))
  * }}}
  */
-def sum[T, CL <: Int](x: T)(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL],
-    n: ValidateArgType[SqlNumber, a.R, "numeric"],
-    kt: KindToTuple[a.K],
-    i: CanInAgg[kt.R, CL]
-): AggExpr[Option[BigDecimal], kt.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "SUM",
-            a.asExpr(x).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("SUM")
+@compileTimeOnly("Method `sum` can only be used at compile time.")
+def sum[T: SqlNumber](x: T): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("sum")
 
 /**
  * Computes the average of a numeric expression. Maps to
@@ -105,26 +68,13 @@ def sum[T, CL <: Int](x: T)(using
  * compile time.
  *
  * {{{
- * from(Post).map(p => avg(p.likeCount))
+ * from[Post].map(p => avg(p.likeCount))
  * }}}
  */
-def avg[T, CL <: Int](x: T)(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL],
-    n: ValidateArgType[SqlNumber, a.R, "numeric"],
-    kt: KindToTuple[a.K],
-    i: CanInAgg[kt.R, CL]
-): AggExpr[Option[BigDecimal], kt.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "AVG",
-            a.asExpr(x).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("AVG")
+@compileTimeOnly("Method `avg` can only be used at compile time.")
+def avg[T: SqlNumber](x: T): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("avg")
 
 /**
  * Computes the maximum value of an expression. Maps to `MAX(expr)`.
@@ -133,29 +83,13 @@ def avg[T, CL <: Int](x: T)(using
  * at compile time.
  *
  * {{{
- * from(Post).map(p => max(p.likeCount))
+ * from[Post].map(p => max(p.likeCount))
  * }}}
  */
-def max[T, CL <: Int](x: T)(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL],
-    as: ValidateArgType[AsSqlExpr, a.R, "scalar"],
-    kt: KindToTuple[a.K],
-    i: CanInAgg[kt.R, CL],
-    to: ToOption[AggExpr[a.R, kt.R]]
-): to.R =
-    to.toOption(
-        AggExpr(
-            IrExpr.GeneralFunc(
-                None,
-                "MAX",
-                a.asExpr(x).expr :: Nil,
-                Nil,
-                Nil,
-                None
-            )
-        )
-    )
+@aggFunction("MAX")
+@compileTimeOnly("Method `max` can only be used at compile time.")
+def max[T: AsSqlExpr](x: T)(using toOption: ToOption[T]): toOption.R =
+    throw new CompileTimeOnlyError("max")
 
 /**
  * Computes the minimum value of an expression. Maps to `MIN(expr)`.
@@ -164,29 +98,13 @@ def max[T, CL <: Int](x: T)(using
  * at compile time.
  *
  * {{{
- * from(Post).map(p => min(p.likeCount))
+ * from[Post].map(p => min(p.likeCount))
  * }}}
  */
-def min[T, CL <: Int](x: T)(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL],
-    as: ValidateArgType[AsSqlExpr, a.R, "scalar"],
-    kt: KindToTuple[a.K],
-    i: CanInAgg[kt.R, CL],
-    to: ToOption[AggExpr[a.R, kt.R]]
-): to.R =
-    to.toOption(
-        AggExpr(
-            IrExpr.GeneralFunc(
-                None,
-                "MIN",
-                a.asExpr(x).expr :: Nil,
-                Nil,
-                Nil,
-                None
-            )
-        )
-    )
+@aggFunction("MIN")
+@compileTimeOnly("Method `min` can only be used at compile time.")
+def min[T: AsSqlExpr](x: T)(using toOption: ToOption[T]): toOption.R =
+    throw new CompileTimeOnlyError("min")
 
 /**
  * Returns an arbitrary non-null value from a group. Maps to
@@ -196,29 +114,13 @@ def min[T, CL <: Int](x: T)(using
  * calls are rejected at compile time.
  *
  * {{{
- * from(Post).groupBy(p => p.channelId).map((g, p) => anyValue(p.title))
+ * from[Post].map(p => anyValue(p.title))
  * }}}
  */
-def anyValue[T, CL <: Int](x: T)(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL],
-    as: ValidateArgType[AsSqlExpr, a.R, "scalar"],
-    kt: KindToTuple[a.K],
-    i: CanInAgg[kt.R, CL],
-    to: ToOption[AggExpr[a.R, kt.R]]
-): to.R =
-    to.toOption(
-        AggExpr(
-            IrExpr.GeneralFunc(
-                None,
-                "ANY_VALUE",
-                a.asExpr(x).expr :: Nil,
-                Nil,
-                Nil,
-                None
-            )
-        )
-    )
+@aggFunction("ANY_VALUE")
+@compileTimeOnly("Method `anyValue` can only be used at compile time.")
+def anyValue[T: AsSqlExpr](x: T)(using toOption: ToOption[T]): toOption.R =
+    throw new CompileTimeOnlyError("anyValue")
 
 /**
  * Computes the population standard deviation of a numeric expression.
@@ -227,26 +129,13 @@ def anyValue[T, CL <: Int](x: T)(using
  * at compile time.
  *
  * {{{
- * from(Post).map(p => stddevPop(p.likeCount))
+ * from[Post].map(p => stddevPop(p.likeCount))
  * }}}
  */
-def stddevPop[T, CL <: Int](x: T)(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL],
-    n: ValidateArgType[SqlNumber, a.R, "numeric"],
-    kt: KindToTuple[a.K],
-    i: CanInAgg[kt.R, CL]
-): AggExpr[Option[BigDecimal], kt.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "STDDEV_POP",
-            a.asExpr(x).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("STDDEV_POP")
+@compileTimeOnly("Method `stddevPop` can only be used at compile time.")
+def stddevPop[T: SqlNumber](x: T): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("stddevPop")
 
 /**
  * Computes the sample standard deviation of a numeric expression.
@@ -255,26 +144,13 @@ def stddevPop[T, CL <: Int](x: T)(using
  * at compile time.
  *
  * {{{
- * from(Post).map(p => stddevSamp(p.likeCount))
+ * from[Post].map(p => stddevSamp(p.likeCount))
  * }}}
  */
-def stddevSamp[T, CL <: Int](x: T)(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL],
-    n: ValidateArgType[SqlNumber, a.R, "numeric"],
-    kt: KindToTuple[a.K],
-    i: CanInAgg[kt.R, CL]
-): AggExpr[Option[BigDecimal], kt.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "STDDEV_SAMP",
-            a.asExpr(x).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("STDDEV_SAMP")
+@compileTimeOnly("Method `stddevSamp` can only be used at compile time.")
+def stddevSamp[T: SqlNumber](x: T): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("stddevSamp")
 
 /**
  * Computes the population variance of a numeric expression.
@@ -283,26 +159,13 @@ def stddevSamp[T, CL <: Int](x: T)(using
  * at compile time.
  *
  * {{{
- * from(Post).map(p => varPop(p.likeCount))
+ * from[Post].map(p => varPop(p.likeCount))
  * }}}
  */
-def varPop[T, CL <: Int](x: T)(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL],
-    n: ValidateArgType[SqlNumber, a.R, "numeric"],
-    kt: KindToTuple[a.K],
-    i: CanInAgg[kt.R, CL]
-): AggExpr[Option[BigDecimal], kt.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "VAR_POP",
-            a.asExpr(x).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("VAR_POP")
+@compileTimeOnly("Method `varPop` can only be used at compile time.")
+def varPop[T: SqlNumber](x: T): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("varPop")
 
 /**
  * Computes the sample variance of a numeric expression.
@@ -311,26 +174,13 @@ def varPop[T, CL <: Int](x: T)(using
  * at compile time.
  *
  * {{{
- * from(Post).map(p => varSamp(p.likeCount))
+ * from[Post].map(p => varSamp(p.likeCount))
  * }}}
  */
-def varSamp[T, CL <: Int](x: T)(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL],
-    n: ValidateArgType[SqlNumber, a.R, "numeric"],
-    kt: KindToTuple[a.K],
-    i: CanInAgg[kt.R, CL]
-): AggExpr[Option[BigDecimal], kt.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "VAR_SAMP",
-            a.asExpr(x).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("VAR_SAMP")
+@compileTimeOnly("Method `varSamp` can only be used at compile time.")
+def varSamp[T: SqlNumber](x: T): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("varSamp")
 
 /**
  * Computes the population covariance of two numeric expressions.
@@ -340,31 +190,13 @@ def varSamp[T, CL <: Int](x: T)(using
  * compile time.
  *
  * {{{
- * from(Post).map(p => covarPop(p.likeCount, p.viewCount))
+ * from[Post].map(p => covarPop(p.likeCount, p.viewCount))
  * }}}
  */
-def covarPop[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    na: ValidateArgType[SqlNumber, aa.R, "numeric"],
-    nb: ValidateArgType[SqlNumber, ab.R, "numeric"],
-    kta: KindToTuple[aa.K],
-    ktb: KindToTuple[ab.K],
-    ia: CanInAgg[kta.R, CL],
-    ib: CanInAgg[ktb.R, CL],
-    c: CombineKindTuple[kta.R, ktb.R]
-): AggExpr[Option[BigDecimal], c.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "COVAR_POP",
-            aa.asExpr(x).expr :: ab.asExpr(y).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("COVAR_POP")
+@compileTimeOnly("Method `covarPop` can only be used at compile time.")
+def covarPop[A: SqlNumber, B: SqlNumber](x: A, y: B): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("covarPop")
 
 /**
  * Computes the sample covariance of two numeric expressions.
@@ -374,31 +206,13 @@ def covarPop[A, B, CL <: Int](x: A, y: B)(using
  * compile time.
  *
  * {{{
- * from(Post).map(p => covarSamp(p.likeCount, p.viewCount))
+ * from[Post].map(p => covarSamp(p.likeCount, p.viewCount))
  * }}}
  */
-def covarSamp[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    na: ValidateArgType[SqlNumber, aa.R, "numeric"],
-    nb: ValidateArgType[SqlNumber, ab.R, "numeric"],
-    kta: KindToTuple[aa.K],
-    ktb: KindToTuple[ab.K],
-    ia: CanInAgg[kta.R, CL],
-    ib: CanInAgg[ktb.R, CL],
-    c: CombineKindTuple[kta.R, ktb.R]
-): AggExpr[Option[BigDecimal], c.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "COVAR_SAMP",
-            aa.asExpr(x).expr :: ab.asExpr(y).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("COVAR_SAMP")
+@compileTimeOnly("Method `covarSamp` can only be used at compile time.")
+def covarSamp[A: SqlNumber, B: SqlNumber](x: A, y: B): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("covarSamp")
 
 /**
  * Computes the correlation coefficient of two numeric expressions.
@@ -407,31 +221,13 @@ def covarSamp[A, B, CL <: Int](x: A, y: B)(using
  * allowed in aggregate calls are rejected at compile time.
  *
  * {{{
- * from(Post).map(p => corr(p.likeCount, p.viewCount))
+ * from[Post].map(p => corr(p.likeCount, p.viewCount))
  * }}}
  */
-def corr[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    na: ValidateArgType[SqlNumber, aa.R, "numeric"],
-    nb: ValidateArgType[SqlNumber, ab.R, "numeric"],
-    kta: KindToTuple[aa.K],
-    ktb: KindToTuple[ab.K],
-    ia: CanInAgg[kta.R, CL],
-    ib: CanInAgg[ktb.R, CL],
-    c: CombineKindTuple[kta.R, ktb.R]
-): AggExpr[Option[BigDecimal], c.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "CORR",
-            aa.asExpr(x).expr :: ab.asExpr(y).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("CORR")
+@compileTimeOnly("Method `corr` can only be used at compile time.")
+def corr[A: SqlNumber, B: SqlNumber](x: A, y: B): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("corr")
 
 /**
  * Computes the slope of the linear regression line for two numeric
@@ -441,31 +237,13 @@ def corr[A, B, CL <: Int](x: A, y: B)(using
  * compile time.
  *
  * {{{
- * from(Post).map(p => regrSlope(p.likeCount, p.viewCount))
+ * from[Post].map(p => regrSlope(p.likeCount, p.viewCount))
  * }}}
  */
-def regrSlope[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    na: ValidateArgType[SqlNumber, aa.R, "numeric"],
-    nb: ValidateArgType[SqlNumber, ab.R, "numeric"],
-    kta: KindToTuple[aa.K],
-    ktb: KindToTuple[ab.K],
-    ia: CanInAgg[kta.R, CL],
-    ib: CanInAgg[ktb.R, CL],
-    c: CombineKindTuple[kta.R, ktb.R]
-): AggExpr[Option[BigDecimal], c.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "REGR_SLOPE",
-            aa.asExpr(x).expr :: ab.asExpr(y).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("REGR_SLOPE")
+@compileTimeOnly("Method `regrSlope` can only be used at compile time.")
+def regrSlope[A: SqlNumber, B: SqlNumber](x: A, y: B): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("regrSlope")
 
 /**
  * Computes the intercept of the linear regression line for two
@@ -475,31 +253,13 @@ def regrSlope[A, B, CL <: Int](x: A, y: B)(using
  * compile time.
  *
  * {{{
- * from(Post).map(p => regrIntercept(p.likeCount, p.viewCount))
+ * from[Post].map(p => regrIntercept(p.likeCount, p.viewCount))
  * }}}
  */
-def regrIntercept[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    na: ValidateArgType[SqlNumber, aa.R, "numeric"],
-    nb: ValidateArgType[SqlNumber, ab.R, "numeric"],
-    kta: KindToTuple[aa.K],
-    ktb: KindToTuple[ab.K],
-    ia: CanInAgg[kta.R, CL],
-    ib: CanInAgg[ktb.R, CL],
-    c: CombineKindTuple[kta.R, ktb.R]
-): AggExpr[Option[BigDecimal], c.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "REGR_INTERCEPT",
-            aa.asExpr(x).expr :: ab.asExpr(y).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("REGR_INTERCEPT")
+@compileTimeOnly("Method `regrIntercept` can only be used at compile time.")
+def regrIntercept[A: SqlNumber, B: SqlNumber](x: A, y: B): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("regrIntercept")
 
 /**
  * Computes the number of non-null pairs for linear regression.
@@ -509,31 +269,13 @@ def regrIntercept[A, B, CL <: Int](x: A, y: B)(using
  * compile time.
  *
  * {{{
- * from(Post).map(p => regrCount(p.likeCount, p.viewCount))
+ * from[Post].map(p => regrCount(p.likeCount, p.viewCount))
  * }}}
  */
-def regrCount[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    na: ValidateArgType[SqlNumber, aa.R, "numeric"],
-    nb: ValidateArgType[SqlNumber, ab.R, "numeric"],
-    kta: KindToTuple[aa.K],
-    ktb: KindToTuple[ab.K],
-    ia: CanInAgg[kta.R, CL],
-    ib: CanInAgg[ktb.R, CL],
-    c: CombineKindTuple[kta.R, ktb.R]
-): AggExpr[Long, c.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "REGR_COUNT",
-            aa.asExpr(x).expr :: ab.asExpr(y).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("REGR_COUNT")
+@compileTimeOnly("Method `regrCount` can only be used at compile time.")
+def regrCount[A: SqlNumber, B: SqlNumber](x: A, y: B): Long =
+    throw new CompileTimeOnlyError("regrCount")
 
 /**
  * Computes the R-squared of the linear regression for two numeric
@@ -543,31 +285,13 @@ def regrCount[A, B, CL <: Int](x: A, y: B)(using
  * compile time.
  *
  * {{{
- * from(Post).map(p => regrR2(p.likeCount, p.viewCount))
+ * from[Post].map(p => regrR2(p.likeCount, p.viewCount))
  * }}}
  */
-def regrR2[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    na: ValidateArgType[SqlNumber, aa.R, "numeric"],
-    nb: ValidateArgType[SqlNumber, ab.R, "numeric"],
-    kta: KindToTuple[aa.K],
-    ktb: KindToTuple[ab.K],
-    ia: CanInAgg[kta.R, CL],
-    ib: CanInAgg[ktb.R, CL],
-    c: CombineKindTuple[kta.R, ktb.R]
-): AggExpr[Option[BigDecimal], c.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "REGR_R2",
-            aa.asExpr(x).expr :: ab.asExpr(y).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("REGR_R2")
+@compileTimeOnly("Method `regrR2` can only be used at compile time.")
+def regrR2[A: SqlNumber, B: SqlNumber](x: A, y: B): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("regrR2")
 
 /**
  * Computes the average of the independent variable for linear
@@ -577,31 +301,13 @@ def regrR2[A, B, CL <: Int](x: A, y: B)(using
  * compile time.
  *
  * {{{
- * from(Post).map(p => regrAvgx(p.likeCount, p.viewCount))
+ * from[Post].map(p => regrAvgx(p.likeCount, p.viewCount))
  * }}}
  */
-def regrAvgx[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    na: ValidateArgType[SqlNumber, aa.R, "numeric"],
-    nb: ValidateArgType[SqlNumber, ab.R, "numeric"],
-    kta: KindToTuple[aa.K],
-    ktb: KindToTuple[ab.K],
-    ia: CanInAgg[kta.R, CL],
-    ib: CanInAgg[ktb.R, CL],
-    c: CombineKindTuple[kta.R, ktb.R]
-): AggExpr[Option[BigDecimal], c.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "REGR_AVGX",
-            aa.asExpr(x).expr :: ab.asExpr(y).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("REGR_AVGX")
+@compileTimeOnly("Method `regrAvgx` can only be used at compile time.")
+def regrAvgx[A: SqlNumber, B: SqlNumber](x: A, y: B): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("regrAvgx")
 
 /**
  * Computes the average of the dependent variable for linear
@@ -611,31 +317,13 @@ def regrAvgx[A, B, CL <: Int](x: A, y: B)(using
  * compile time.
  *
  * {{{
- * from(Post).map(p => regrAvgy(p.likeCount, p.viewCount))
+ * from[Post].map(p => regrAvgy(p.likeCount, p.viewCount))
  * }}}
  */
-def regrAvgy[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    na: ValidateArgType[SqlNumber, aa.R, "numeric"],
-    nb: ValidateArgType[SqlNumber, ab.R, "numeric"],
-    kta: KindToTuple[aa.K],
-    ktb: KindToTuple[ab.K],
-    ia: CanInAgg[kta.R, CL],
-    ib: CanInAgg[ktb.R, CL],
-    c: CombineKindTuple[kta.R, ktb.R]
-): AggExpr[Option[BigDecimal], c.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "REGR_AVGY",
-            aa.asExpr(x).expr :: ab.asExpr(y).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("REGR_AVGY")
+@compileTimeOnly("Method `regrAvgy` can only be used at compile time.")
+def regrAvgy[A: SqlNumber, B: SqlNumber](x: A, y: B): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("regrAvgy")
 
 /**
  * Computes the sum of squares of the independent variable for linear
@@ -645,31 +333,13 @@ def regrAvgy[A, B, CL <: Int](x: A, y: B)(using
  * compile time.
  *
  * {{{
- * from(Post).map(p => regrSxx(p.likeCount, p.viewCount))
+ * from[Post].map(p => regrSxx(p.likeCount, p.viewCount))
  * }}}
  */
-def regrSxx[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    na: ValidateArgType[SqlNumber, aa.R, "numeric"],
-    nb: ValidateArgType[SqlNumber, ab.R, "numeric"],
-    kta: KindToTuple[aa.K],
-    ktb: KindToTuple[ab.K],
-    ia: CanInAgg[kta.R, CL],
-    ib: CanInAgg[ktb.R, CL],
-    c: CombineKindTuple[kta.R, ktb.R]
-): AggExpr[Option[BigDecimal], c.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "REGR_SXX",
-            aa.asExpr(x).expr :: ab.asExpr(y).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("REGR_SXX")
+@compileTimeOnly("Method `regrSxx` can only be used at compile time.")
+def regrSxx[A: SqlNumber, B: SqlNumber](x: A, y: B): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("regrSxx")
 
 /**
  * Computes the sum of squares of the dependent variable for linear
@@ -679,31 +349,13 @@ def regrSxx[A, B, CL <: Int](x: A, y: B)(using
  * compile time.
  *
  * {{{
- * from(Post).map(p => regrSyy(p.likeCount, p.viewCount))
+ * from[Post].map(p => regrSyy(p.likeCount, p.viewCount))
  * }}}
  */
-def regrSyy[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    na: ValidateArgType[SqlNumber, aa.R, "numeric"],
-    nb: ValidateArgType[SqlNumber, ab.R, "numeric"],
-    kta: KindToTuple[aa.K],
-    ktb: KindToTuple[ab.K],
-    ia: CanInAgg[kta.R, CL],
-    ib: CanInAgg[ktb.R, CL],
-    c: CombineKindTuple[kta.R, ktb.R]
-): AggExpr[Option[BigDecimal], c.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "REGR_SYY",
-            aa.asExpr(x).expr :: ab.asExpr(y).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("REGR_SYY")
+@compileTimeOnly("Method `regrSyy` can only be used at compile time.")
+def regrSyy[A: SqlNumber, B: SqlNumber](x: A, y: B): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("regrSyy")
 
 /**
  * Computes the sum of cross products for linear regression.
@@ -713,31 +365,13 @@ def regrSyy[A, B, CL <: Int](x: A, y: B)(using
  * compile time.
  *
  * {{{
- * from(Post).map(p => regrSxy(p.likeCount, p.viewCount))
+ * from[Post].map(p => regrSxy(p.likeCount, p.viewCount))
  * }}}
  */
-def regrSxy[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    na: ValidateArgType[SqlNumber, aa.R, "numeric"],
-    nb: ValidateArgType[SqlNumber, ab.R, "numeric"],
-    kta: KindToTuple[aa.K],
-    ktb: KindToTuple[ab.K],
-    ia: CanInAgg[kta.R, CL],
-    ib: CanInAgg[ktb.R, CL],
-    c: CombineKindTuple[kta.R, ktb.R]
-): AggExpr[Option[BigDecimal], c.R] =
-    AggExpr(
-        IrExpr.GeneralFunc(
-            None,
-            "REGR_SXY",
-            aa.asExpr(x).expr :: ab.asExpr(y).expr :: Nil,
-            Nil,
-            Nil,
-            None
-        )
-    )
+@aggFunction("REGR_SXY")
+@compileTimeOnly("Method `regrSxy` can only be used at compile time.")
+def regrSxy[A: SqlNumber, B: SqlNumber](x: A, y: B): Option[BigDecimal] =
+    throw new CompileTimeOnlyError("regrSxy")
 
 /**
  * Computes a continuous percentile over a group. Maps to
@@ -748,33 +382,13 @@ def regrSxy[A, B, CL <: Int](x: A, y: B)(using
  * allowed in aggregate calls are rejected at compile time.
  *
  * {{{
- * from(Post).map(p => percentileCont(0.5, p.likeCount.desc))
+ * from[Post].map(p => percentileCont(0.5, p.likeCount.desc))
  * }}}
  */
-def percentileCont[T, ST, SK <: ExprKind, CL <: Int](x: T, withinGroup: Sort[ST, SK])(using
-    qc: QueryContext[CL],
-    at: AsExpr[T, CL],
-    nt: ValidateArgType[SqlNumber, at.R, "numeric"],
-    ns: ValidateArgType[SqlNumber, ST, "numeric"],
-    kt: KindToTuple[at.K],
-    kts: KindToTuple[SK],
-    it: CanInAgg[kt.R, CL],
-    is: CanInAgg[kts.R, CL],
-    c: CombineKindTuple[kt.R, kts.R],
-    to: ToOption[AggExpr[ST, c.R]]
-): to.R =
-    to.toOption(
-        AggExpr(
-            IrExpr.GeneralFunc(
-                None,
-                "PERCENTILE_CONT",
-                at.asExpr(x).expr :: Nil,
-                Nil,
-                withinGroup.ordering :: Nil,
-                None
-            )
-        )
-    )
+@aggFunction("PERCENTILE_CONT")
+@compileTimeOnly("Method `percentileCont` can only be used at compile time.")
+def percentileCont[T: SqlNumber, ST: SqlNumber](x: T, withinGroup: ST)(using toOption: ToOption[ST]): toOption.R =
+    throw new CompileTimeOnlyError("percentileCont")
 
 /**
  * Computes a discrete percentile over a group. Maps to
@@ -785,33 +399,13 @@ def percentileCont[T, ST, SK <: ExprKind, CL <: Int](x: T, withinGroup: Sort[ST,
  * allowed in aggregate calls are rejected at compile time.
  *
  * {{{
- * from(Post).map(p => percentileDisc(0.5, p.likeCount.desc))
+ * from[Post].map(p => percentileDisc(0.5, p.likeCount.desc))
  * }}}
  */
-def percentileDisc[T, ST, SK <: ExprKind, CL <: Int](x: T, withinGroup: Sort[ST, SK])(using
-    qc: QueryContext[CL],
-    at: AsExpr[T, CL],
-    nt: ValidateArgType[SqlNumber, at.R, "numeric"],
-    ns: ValidateArgType[SqlNumber, ST, "numeric"],
-    kt: KindToTuple[at.K],
-    kts: KindToTuple[SK],
-    it: CanInAgg[kt.R, CL],
-    is: CanInAgg[kts.R, CL],
-    c: CombineKindTuple[kt.R, kts.R],
-    to: ToOption[AggExpr[ST, c.R]]
-): to.R =
-    to.toOption(
-        AggExpr(
-            IrExpr.GeneralFunc(
-                None,
-                "PERCENTILE_DISC",
-                at.asExpr(x).expr :: Nil,
-                Nil,
-                withinGroup.ordering :: Nil,
-                None
-            )
-        )
-    )
+@aggFunction("PERCENTILE_DISC")
+@compileTimeOnly("Method `percentileDisc` can only be used at compile time.")
+def percentileDisc[T: SqlNumber, ST: SqlNumber](x: T, withinGroup: ST)(using toOption: ToOption[ST]): toOption.R =
+    throw new CompileTimeOnlyError("percentileDisc")
 
 /**
  * Concatenates string values with a separator, ordered by a sort
@@ -821,76 +415,32 @@ def percentileDisc[T, ST, SK <: ExprKind, CL <: Int](x: T, withinGroup: Sort[ST,
  * allowed in aggregate calls are rejected at compile time.
  *
  * {{{
- * from(Post).map(p => listAgg(p.title, ", ", p.id.desc))
+ * from[Post].map(p => listAgg(p.title, ", ", p.id.desc))
  * }}}
  */
-def listAgg[T, S, ST, SK <: ExprKind, CL <: Int](x: T, separator: S, withinGroup: Sort[ST, SK])(using
-    qc: QueryContext[CL],
-    at: AsExpr[T, CL],
-    as: AsExpr[S, CL],
-    st: ValidateArgType[SqlString, at.R, "string"],
-    ss: ValidateArgType[SqlString, as.R, "string"],
-    kt: KindToTuple[at.K],
-    kts: KindToTuple[as.K],
-    ktw: KindToTuple[SK],
-    it: CanInAgg[kt.R, CL],
-    is: CanInAgg[kts.R, CL],
-    iw: CanInAgg[ktw.R, CL],
-    cs: CombineKindTuple[kt.R, kts.R],
-    c: CombineKindTuple[cs.R, ktw.R]
-): AggExpr[Option[String], c.R] =
-    AggExpr(
-        IrExpr.ListAggFunc(
-            None,
-            at.asExpr(x).expr,
-            as.asExpr(separator).expr,
-            withinGroup.ordering :: Nil,
-            None
-        )
-    )
+@aggFunction("LISTAGG")
+@compileTimeOnly("Method `listAgg` can only be used at compile time.")
+def listAgg[T: SqlString, S: SqlString, ST](x: T, separator: S, withinGroup: ST): Option[String] =
+    throw new CompileTimeOnlyError("listAgg")
 
 /**
  * Alias of `listAgg`, provided for users familiar with `STRING_AGG`.
  * {{{
- * from(Post).map(p => stringAgg(p.title, ", ", p.id.desc))
+ * from[Post].map(p => stringAgg(p.title, ", ", p.id.desc))
  * }}}
  */
-def stringAgg[T, S, ST, SK <: ExprKind, CL <: Int](x: T, separator: S, withinGroup: Sort[ST, SK])(using
-    qc: QueryContext[CL],
-    at: AsExpr[T, CL],
-    as: AsExpr[S, CL],
-    st: ValidateArgType[SqlString, at.R, "string"],
-    ss: ValidateArgType[SqlString, as.R, "string"],
-    kt: KindToTuple[at.K],
-    kts: KindToTuple[as.K],
-    ktw: KindToTuple[SK],
-    it: CanInAgg[kt.R, CL],
-    is: CanInAgg[kts.R, CL],
-    iw: CanInAgg[ktw.R, CL],
-    cs: CombineKindTuple[kt.R, kts.R],
-    c: CombineKindTuple[cs.R, ktw.R]
-): AggExpr[Option[String], c.R] =
-    listAgg(x, separator, withinGroup)
+@aggFunction("LISTAGG")
+@compileTimeOnly("Method `stringAgg` can only be used at compile time.")
+def stringAgg[T: SqlString, S: SqlString, ST](x: T, separator: S, withinGroup: ST): Option[String] =
+    throw new CompileTimeOnlyError("stringAgg")
 
 /**
  * Alias of `listAgg`, provided for users familiar with `GROUP_CONCAT`.
  * {{{
- * from(Post).map(p => groupConcat(p.title, ", ", p.id.desc))
+ * from[Post].map(p => groupConcat(p.title, ", ", p.id.desc))
  * }}}
  */
-def groupConcat[T, S, ST, SK <: ExprKind, CL <: Int](x: T, separator: S, withinGroup: Sort[ST, SK])(using
-    qc: QueryContext[CL],
-    at: AsExpr[T, CL],
-    as: AsExpr[S, CL],
-    st: ValidateArgType[SqlString, at.R, "string"],
-    ss: ValidateArgType[SqlString, as.R, "string"],
-    kt: KindToTuple[at.K],
-    kts: KindToTuple[as.K],
-    ktw: KindToTuple[SK],
-    it: CanInAgg[kt.R, CL],
-    is: CanInAgg[kts.R, CL],
-    iw: CanInAgg[ktw.R, CL],
-    cs: CombineKindTuple[kt.R, kts.R],
-    c: CombineKindTuple[cs.R, ktw.R]
-): AggExpr[Option[String], c.R] =
-    listAgg(x, separator, withinGroup)
+@aggFunction("LISTAGG")
+@compileTimeOnly("Method `groupConcat` can only be used at compile time.")
+def groupConcat[T: SqlString, S: SqlString, ST](x: T, separator: S, withinGroup: ST): Option[String] =
+    throw new CompileTimeOnlyError("groupConcat")

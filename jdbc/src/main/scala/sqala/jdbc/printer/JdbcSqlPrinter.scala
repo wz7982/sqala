@@ -42,6 +42,10 @@ trait JdbcSqlPrinter extends StandardSqlPrinter:
         sqlBuilder.append("?")
         collectedArgs.addOne(JdbcArg(value)(using e))
 
+    override def printTypedNullLiteralExpr(expr: SqlExpr.TypedNullLiteral): Unit =
+        sqlBuilder.append("?")
+        collectedArgs.addOne(JdbcEncoder.typedNullArg(expr.`type`))
+
     override def printStringLiteralExpr(expr: SqlExpr.StringLiteral): Unit =
         printParameter(expr.string)
 

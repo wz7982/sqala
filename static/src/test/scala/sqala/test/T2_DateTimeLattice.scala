@@ -1,9 +1,12 @@
 package sqala.test
 
-import java.time.{LocalDate, LocalDateTime, LocalTime, OffsetDateTime, OffsetTime}
 import sqala.metadata.Interval
+import sqala.static.compiler.*
 import sqala.static.dsl.*
+import sqala.static.dsl.given
 import sqala.test.StaticFixture.{expect, lines, sql}
+
+import java.time.{LocalDate, LocalDateTime, LocalTime, OffsetDateTime, OffsetTime}
 
 /**
  * The date and time result lattice. Adding or subtracting an interval
@@ -14,56 +17,56 @@ import sqala.test.StaticFixture.{expect, lines, sql}
  */
 class T2_DateTimeLattice extends munit.FunSuite:
     test("adding an interval keeps the operand datetime level"):
-        from(Times).map(t => expect[LocalDate](t.dt + StaticFixture.interval))
-        from(Times).map(t => expect[OffsetDateTime](t.ts + StaticFixture.interval))
-        from(Times).map(t => expect[LocalDateTime](t.lts + StaticFixture.interval))
-        from(Times).map(t => expect[OffsetTime](t.tm + StaticFixture.interval))
-        from(Times).map(t => expect[LocalTime](t.ltm + StaticFixture.interval))
+        QueryCompiler.compile(from[Times].map(t => (t.dt + StaticFixture.interval: LocalDate)))
+        QueryCompiler.compile(from[Times].map(t => (t.ts + StaticFixture.interval: OffsetDateTime)))
+        QueryCompiler.compile(from[Times].map(t => (t.lts + StaticFixture.interval: LocalDateTime)))
+        QueryCompiler.compile(from[Times].map(t => (t.tm + StaticFixture.interval: OffsetTime)))
+        QueryCompiler.compile(from[Times].map(t => (t.ltm + StaticFixture.interval: LocalTime)))
 
     test("an optional operand makes the result optional"):
-        from(Times).map(t => expect[Option[LocalDate]](t.odt + StaticFixture.interval))
-        from(Times).map(t => expect[Option[OffsetDateTime]](t.ots + StaticFixture.interval))
-        from(Times).map(t => expect[Option[OffsetTime]](t.otm + StaticFixture.interval))
-        from(Times).map(t => expect[Option[LocalDate]](t.dt + t.oiv))
-        from(Times).map(t => expect[Option[LocalDateTime]](t.lts + t.oiv))
+        QueryCompiler.compile(from[Times].map(t => (t.odt + StaticFixture.interval: Option[LocalDate])))
+        QueryCompiler.compile(from[Times].map(t => (t.ots + StaticFixture.interval: Option[OffsetDateTime])))
+        QueryCompiler.compile(from[Times].map(t => (t.otm + StaticFixture.interval: Option[OffsetTime])))
+        QueryCompiler.compile(from[Times].map(t => (t.dt + t.oiv: Option[LocalDate])))
+        QueryCompiler.compile(from[Times].map(t => (t.lts + t.oiv: Option[LocalDateTime])))
 
     test("subtracting an interval keeps the operand datetime level"):
-        from(Times).map(t => expect[LocalDate](t.dt - StaticFixture.interval))
-        from(Times).map(t => expect[OffsetDateTime](t.ts - StaticFixture.interval))
-        from(Times).map(t => expect[OffsetTime](t.tm - StaticFixture.interval))
-        from(Times).map(t => expect[Option[LocalDate]](t.odt - StaticFixture.interval))
+        QueryCompiler.compile(from[Times].map(t => (t.dt - StaticFixture.interval: LocalDate)))
+        QueryCompiler.compile(from[Times].map(t => (t.ts - StaticFixture.interval: OffsetDateTime)))
+        QueryCompiler.compile(from[Times].map(t => (t.tm - StaticFixture.interval: OffsetTime)))
+        QueryCompiler.compile(from[Times].map(t => (t.odt - StaticFixture.interval: Option[LocalDate])))
 
     test("subtracting two dates or two date-times yields an interval"):
-        from(Times).map(t => expect[Interval](t.dt - t.dt))
-        from(Times).map(t => expect[Interval](t.ts - t.ts))
-        from(Times).map(t => expect[Interval](t.lts - t.lts))
-        from(Times).map(t => expect[Interval](t.dt - t.ts))
-        from(Times).map(t => expect[Interval](t.ts - t.dt))
-        from(Times).map(t => expect[Option[Interval]](t.odt - t.dt))
-        from(Times).map(t => expect[Option[Interval]](t.dt - t.ots))
+        QueryCompiler.compile(from[Times].filter(t => (t.dt - t.dt) === StaticFixture.interval))
+        QueryCompiler.compile(from[Times].filter(t => (t.ts - t.ts) === StaticFixture.interval))
+        QueryCompiler.compile(from[Times].filter(t => (t.lts - t.lts) === StaticFixture.interval))
+        QueryCompiler.compile(from[Times].filter(t => (t.dt - t.ts) === StaticFixture.interval))
+        QueryCompiler.compile(from[Times].filter(t => (t.ts - t.dt) === StaticFixture.interval))
+        QueryCompiler.compile(from[Times].filter(t => (t.odt - t.dt) === StaticFixture.interval))
+        QueryCompiler.compile(from[Times].filter(t => (t.dt - t.ots) === StaticFixture.interval))
 
     test("subtracting two times yields an interval"):
-        from(Times).map(t => expect[Interval](t.tm - t.tm))
-        from(Times).map(t => expect[Interval](t.ltm - t.ltm))
-        from(Times).map(t => expect[Interval](t.tm - t.ltm))
-        from(Times).map(t => expect[Option[Interval]](t.otm - t.tm))
+        QueryCompiler.compile(from[Times].filter(t => (t.tm - t.tm) === StaticFixture.interval))
+        QueryCompiler.compile(from[Times].filter(t => (t.ltm - t.ltm) === StaticFixture.interval))
+        QueryCompiler.compile(from[Times].filter(t => (t.tm - t.ltm) === StaticFixture.interval))
+        QueryCompiler.compile(from[Times].filter(t => (t.otm - t.tm) === StaticFixture.interval))
 
     test("the current date and time functions have fixed types"):
-        from(Times).map(_ => expect[LocalDate](currentDate()))
-        from(Times).map(_ => expect[OffsetDateTime](currentTimestamp()))
-        from(Times).map(_ => expect[LocalDateTime](localTimestamp()))
-        from(Times).map(_ => expect[OffsetTime](currentTime()))
-        from(Times).map(_ => expect[LocalTime](localTime()))
+        QueryCompiler.compile(from[Times].map(_ => (currentDate(): LocalDate)))
+        QueryCompiler.compile(from[Times].map(_ => (currentTimestamp(): OffsetDateTime)))
+        QueryCompiler.compile(from[Times].map(_ => (localTimestamp(): LocalDateTime)))
+        QueryCompiler.compile(from[Times].map(_ => (currentTime(): OffsetTime)))
+        QueryCompiler.compile(from[Times].map(_ => (localTime(): LocalTime)))
 
     test("the current date and time functions print the expected sql"):
         assertEquals(
-            sql(from(Times).map(_ => (
+            sql(QueryCompiler.compile(from[Times].map(_ => (
                 a = currentDate(),
                 b = currentTime(),
                 c = currentTimestamp(),
                 d = localTime(),
                 e = localTimestamp()
-            ))),
+            )))),
             lines(
                 "SELECT",
                 """    CURRENT_DATE AS "c1",""",
@@ -77,37 +80,39 @@ class T2_DateTimeLattice extends munit.FunSuite:
         )
 
     test("extracting a date part yields an optional decimal"):
-        from(Times).map(t => expect[Option[BigDecimal]](t.dt.year))
-        from(Times).map(t => expect[Option[BigDecimal]](t.dt.month))
-        from(Times).map(t => expect[Option[BigDecimal]](t.dt.day))
-        from(Times).map(t => expect[Option[BigDecimal]](t.ts.hour))
-        from(Times).map(t => expect[Option[BigDecimal]](t.tm.minute))
-        from(Times).map(t => expect[Option[BigDecimal]](t.ts.second))
-        from(Times).map(t => expect[Option[BigDecimal]](t.iv.day))
+        QueryCompiler.compile(from[Times].map(t => (t.dt.year: Option[BigDecimal])))
+        QueryCompiler.compile(from[Times].map(t => (t.dt.month: Option[BigDecimal])))
+        QueryCompiler.compile(from[Times].map(t => (t.dt.day: Option[BigDecimal])))
+        QueryCompiler.compile(from[Times].map(t => (t.ts.hour: Option[BigDecimal])))
+        QueryCompiler.compile(from[Times].map(t => (t.tm.minute: Option[BigDecimal])))
+        QueryCompiler.compile(from[Times].map(t => (t.ts.second: Option[BigDecimal])))
+        QueryCompiler.compile(from[Times].map(t => (t.iv.day: Option[BigDecimal])))
 
-    test("a conditional widens date operands to the wider representation"):
-        from(Times).map(t => expect[LocalDate](caseWhen(t.dt > t.dt)(t.dt).otherwise(t.dt)))
-        from(Times).map(t => expect[OffsetDateTime](caseWhen(t.dt > t.dt)(t.dt).otherwise(t.ts)))
-        from(Times).map(t => expect[OffsetDateTime](caseWhen(t.dt > t.dt)(t.ts).otherwise(t.dt)))
-        from(Times).map(t => expect[LocalDateTime](caseWhen(t.dt > t.dt)(t.lts).otherwise(t.dt)))
-        from(Times).map(t => expect[Option[OffsetDateTime]](caseWhen(t.dt > t.dt)(t.odt).otherwise(t.ts)))
+    test("a conditional keeps datetime operands"):
+        QueryCompiler.compile(from[Times].map(t => (if t.dt > t.dt then t.dt else t.dt: LocalDate)))
+        QueryCompiler.compile(from[Times].map(t => (if t.ts > t.ts then t.ts else t.ts: OffsetDateTime)))
+        QueryCompiler.compile(from[Times].map(t => (if t.lts > t.lts then t.lts else t.lts: LocalDateTime)))
+        QueryCompiler.compile(from[Times].map(t => (if t.tm > t.tm then t.tm else t.tm: OffsetTime)))
+        QueryCompiler.compile(from[Times].map(t => (if t.ltm > t.ltm then t.ltm else t.ltm: LocalTime)))
+        QueryCompiler.compile(from[Times].map(t => (if t.dt > t.dt then t.odt else t.odt: Option[LocalDate])))
+        QueryCompiler.compile(from[Times].map(t => (if t.ts > t.ts then t.ots else t.ots: Option[OffsetDateTime])))
 
-    test("a conditional mixes a date or time with a string"):
-        from(Times).map(t => expect[LocalDate](caseWhen(t.dt > t.dt)(t.dt).otherwise("2026-01-01")))
-        from(Times).map(t => expect[LocalDate](caseWhen(t.dt > t.dt)("2026-01-01").otherwise(t.dt)))
-        from(Times).map(t => expect[OffsetDateTime](caseWhen(t.dt > t.dt)(t.ts).otherwise("2026-01-01")))
-        from(Times).map(t => expect[OffsetTime](caseWhen(t.dt > t.dt)(t.tm).otherwise("12:00:00")))
-        from(Times).map(t => expect[LocalTime](caseWhen(t.dt > t.dt)(t.ltm).otherwise("12:00:00")))
+    test("a conditional rejects incompatible branch types"):
+        assert(compileErrors("""QueryCompiler.compile(from[Times].map(t => if t.dt > t.dt then t.dt else t.ts))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Times].map(t => if t.dt > t.dt then t.dt else t.tm))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Times].map(t => if t.dt > t.dt then t.ts else t.tm))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Times].map(t => if t.dt > t.dt then t.dt else "2026-01-01"))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Times].map(t => if t.ts > t.ts then t.ts else "2026-01-01"))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Times].map(t => if t.tm > t.tm then t.tm else "12:00:00"))""").nonEmpty)
 
     test("date and time families do not mix in arithmetic"):
-        assert(compileErrors("""from(Times).map(t => t.dt + t.dt)""").nonEmpty)
-        assert(compileErrors("""from(Times).map(t => t.dt - t.tm)""").nonEmpty)
-        assert(compileErrors("""from(Times).map(t => t.tm - t.dt)""").nonEmpty)
-        assert(compileErrors("""from(Times).map(t => t.dt + 1)""").nonEmpty)
-        assert(compileErrors("""from(Texts).map(t => t.s + StaticFixture.interval)""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Times].map(t => t.dt + t.dt))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Times].map(t => t.dt - t.tm))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Times].map(t => t.tm - t.dt))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Times].map(t => t.dt + 1))""").nonEmpty)
 
     test("a date part cannot be extracted from a plain string or number"):
-        assert(compileErrors("""from(Texts).map(t => t.s.year)""").nonEmpty)
-        assert(compileErrors("""from(Nums).map(n => n.i.day)""").nonEmpty)
-        assert(compileErrors("""from(Times).map(t => t.dt.hour)""").nonEmpty)
-        assert(compileErrors("""from(Times).map(t => t.tm.year)""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Texts].map(t => t.s.year))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Nums].map(n => n.i.day))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Times].map(t => t.dt.hour))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Times].map(t => t.tm.year))""").nonEmpty)

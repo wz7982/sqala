@@ -1,99 +1,65 @@
 package sqala.static.dsl.statement.query
 
-import sqala.ast.limit.SqlFetchMode
-import sqala.ir.IrQuery
-import sqala.static.dsl.*
+import sqala.ast.statement.SqlQuery
+import sqala.static.dsl.CompileTimeOnlyError
+
+import scala.annotation.compileTimeOnly
 
 /**
- * A query produced by set operations (`union`, `except`, `intersect`).
+ * A query produced by set operations such as `union`.
  */
-sealed class SetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
-    override private[sqala] val params: T,
-    override private[sqala] val tree: IrQuery.Set
-)(using
-    override private[sqala] val qc: QueryContext[L]
-) extends Query[T, OKS, L, S](params, tree):
-    override def drop(n: Int): SetQuery[T, OKS, L, S] =
-        SetQuery(params, tree.copy(limit = addOffset(tree.limit, n)))
-
-    override def take(n: Int)(using
-        s: TakeSize[n.type, S]
-    ): SetQuery[T, OKS, L, s.R] =
-        SetQuery(params, tree.copy(limit = minFetch(tree.limit, n, SqlFetchMode.Only)))
-
-/**
- * A set-operation query before `sortBy`.
- */
-final class PlainSetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
-    override private[sqala] val params: T,
-    override private[sqala] val tree: IrQuery.Set
-)(using
-    override private[sqala] val qc: QueryContext[L]
-) extends SetQuery[T, OKS, L, S](params, tree):
+final class SetQuery[T](query: SqlQuery) extends Query[T](query):
     /**
-     * Adds an `ORDER BY` clause. Sort expressions default to `ASC` unless
-     * `.desc` or other ordering is specified.
+     * Skips the first `n` rows of the result.
      *
      * {{{
-     * q1.union(q2).sortBy(c => c.name.desc)
+     * from[User].map(u => u.id).union(from[Post].map(p => p.id)).drop(1)
      * }}}
      */
-    def sortBy[SS](f: QueryContext[L] ?=> T => SS)(using
-        a: AsSetSort[SS, L]
-    ): PlainSortedSetQuery[T, OKS, L, S] =
-        val sort = a.asSorts(f(params))
-        PlainSortedSetQuery(
-            params,
-            tree.copy(orderBy = tree.orderBy ++ sort.map(_.ordering))
-        )
-
-/**
- * A sorted set-operation query, enabling `takeWithTies` in addition to
- * all `Query` operations.
- */
-sealed class SortedSetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
-    override private[sqala] val params: T,
-    override private[sqala] val tree: IrQuery.Set
-)(using
-    override private[sqala] val qc: QueryContext[L]
-) extends SetQuery[T, OKS, L, S](params, tree):
-    override def drop(n: Int): SortedSetQuery[T, OKS, L, S] =
-        SortedSetQuery(params, tree.copy(limit = addOffset(tree.limit, n)))
+    @compileTimeOnly("Method `drop` can only be used at compile time.")
+    def drop(n: Int): SetQuery[T] =
+        throw new CompileTimeOnlyError("drop")
 
     /**
-     * Limits the result to at most `n` rows, including rows tied with
-     * the last row's sort key. Maps to `FETCH NEXT n ROWS WITH TIES`.
-     * A following `take` keeps the smaller row count.
+     * Limits the result to at most `n` rows.
      *
      * {{{
-     * q1.union(q2).sortBy(c => c.name).takeWithTies(5)
+     * from[User].map(u => u.id).union(from[Post].map(p => p.id)).take(10)
      * }}}
      */
-    def takeWithTies(n: Int): SetQuery[T, OKS, L, ManyRows] =
-        SetQuery(params, tree.copy(limit = minFetch(tree.limit, n, SqlFetchMode.WithTies)))
+    @compileTimeOnly("Method `take` can only be used at compile time.")
+    def take(n: Int): SetQuery[T] =
+        throw new CompileTimeOnlyError("take")
 
-/**
- * A sorted set-operation query after `sortBy`.
- */
-final class PlainSortedSetQuery[T, OKS <: Tuple, L <: Int, S <: QuerySize](
-    override private[sqala] val params: T,
-    override private[sqala] val tree: IrQuery.Set
-)(using
-    override private[sqala] val qc: QueryContext[L]
-) extends SortedSetQuery[T, OKS, L, S](params, tree):
     /**
-     * Adds an `ORDER BY` clause. Sort expressions default to `ASC` unless
-     * `.desc` or other ordering is specified. Multiple calls accumulate.
+     * Limits the result to at most `n` rows including ties.
      *
      * {{{
-     * q1.union(q2).sortBy(c => c.name).sortBy(c => c.id.desc)
+     * from[User].map(u => u.id).union(from[Post].map(p => p.id)).sortBy(x => x).takeWithTies(10)
      * }}}
      */
-    def sortBy[SS](f: QueryContext[L] ?=> T => SS)(using
-        a: AsSetSort[SS, L]
-    ): PlainSortedSetQuery[T, OKS, L, S] =
-        val sort = a.asSorts(f(params))
-        PlainSortedSetQuery(
-            params,
-            tree.copy(orderBy = tree.orderBy ++ sort.map(_.ordering))
-        )
+    @compileTimeOnly("Method `takeWithTies` can only be used at compile time.")
+    def takeWithTies(n: Int): SetQuery[T] =
+        throw new CompileTimeOnlyError("takeWithTies")
+
+    /**
+     * Adds an `ORDER BY` clause.
+     *
+     * {{{
+     * from[User].map(u => u.id).union(from[Post].map(p => p.id)).sortBy(x => x)
+     * }}}
+     */
+    @compileTimeOnly("Method `sortBy` can only be used at compile time.")
+    def sortBy[S](f: T => S): SetQuery[T] =
+        throw new CompileTimeOnlyError("sortBy")
+
+    /**
+     * Conditionally adds an `ORDER BY` clause.
+     *
+     * {{{
+     * from[User].map(u => u.id).union(from[Post].map(p => p.id)).sortByIf(onlyWhen)(x => x)
+     * }}}
+     */
+    @compileTimeOnly("Method `sortByIf` can only be used at compile time.")
+    def sortByIf[S](test: => Boolean)(f: T => S): SetQuery[T] =
+        throw new CompileTimeOnlyError("sortByIf")

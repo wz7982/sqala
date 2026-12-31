@@ -20,4 +20,4 @@ final class SqalaOps(dataSource: DataSource):
         db.findByPrimaryKey[BenchRow](id)
 
     def range(start: Long, end: Long): List[BenchRow] =
-        db.fetch(from(BenchRow).filter(u => u.id >= start && u.id < end))
+        db.fetch(from[BenchRow].filter(u => u.id >= start && u.id < end))

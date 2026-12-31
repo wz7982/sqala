@@ -97,6 +97,7 @@ object PrecedenceFixture:
             "Exists" -> SqlExpr.ExistsPredicate(sub),
             "Subquery" -> SqlExpr.Subquery(sub),
             "Cast" -> SqlExpr.Cast(a, SqlType.Int),
+            "TypedNullLiteral" -> SqlExpr.TypedNullLiteral(SqlType.Int),
             "Func" -> SqlExpr.GeneralFunc(None, "ABS", List(a), Nil, Nil, None),
             "Window" -> SqlExpr.Window(
                 SqlExpr.GeneralFunc(None, "SUM", List(a), Nil, Nil, None),

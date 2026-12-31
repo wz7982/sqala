@@ -1,6 +1,8 @@
 package sqala.test
 
+import sqala.static.compiler.*
 import sqala.static.dsl.*
+import sqala.static.dsl.given
 import sqala.test.StaticFixture.expect
 
 /**
@@ -11,110 +13,109 @@ import sqala.test.StaticFixture.expect
  */
 class T1_NumericLattice extends munit.FunSuite:
     test("addition picks the wider operand type"):
-        from(Nums).map(n => expect[Int](n.i + n.i))
-        from(Nums).map(n => expect[Long](n.i + n.l))
-        from(Nums).map(n => expect[Long](n.l + n.i))
-        from(Nums).map(n => expect[Float](n.i + n.f))
-        from(Nums).map(n => expect[Float](n.f + n.i))
-        from(Nums).map(n => expect[Double](n.i + n.d))
-        from(Nums).map(n => expect[Double](n.d + n.i))
-        from(Nums).map(n => expect[BigDecimal](n.i + n.bd))
-        from(Nums).map(n => expect[BigDecimal](n.bd + n.i))
-        from(Nums).map(n => expect[Float](n.l + n.f))
-        from(Nums).map(n => expect[Double](n.f + n.d))
-        from(Nums).map(n => expect[BigDecimal](n.d + n.bd))
+        QueryCompiler.compile(from[Nums].map(n => (n.i + n.i: Int)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i + n.l: Long)))
+        QueryCompiler.compile(from[Nums].map(n => (n.l + n.i: Long)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i + n.f: Float)))
+        QueryCompiler.compile(from[Nums].map(n => (n.f + n.i: Float)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i + n.d: Double)))
+        QueryCompiler.compile(from[Nums].map(n => (n.d + n.i: Double)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i + n.bd: BigDecimal)))
+        QueryCompiler.compile(from[Nums].map(n => (n.bd + n.i: BigDecimal)))
+        QueryCompiler.compile(from[Nums].map(n => (n.l + n.f: Float)))
+        QueryCompiler.compile(from[Nums].map(n => (n.f + n.d: Double)))
+        QueryCompiler.compile(from[Nums].map(n => (n.d + n.bd: BigDecimal)))
 
     test("subtraction picks the wider operand type"):
-        from(Nums).map(n => expect[Int](n.i - n.i))
-        from(Nums).map(n => expect[Long](n.i - n.l))
-        from(Nums).map(n => expect[Float](n.l - n.f))
-        from(Nums).map(n => expect[Double](n.f - n.d))
-        from(Nums).map(n => expect[BigDecimal](n.bd - n.d))
+        QueryCompiler.compile(from[Nums].map(n => (n.i - n.i: Int)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i - n.l: Long)))
+        QueryCompiler.compile(from[Nums].map(n => (n.l - n.f: Float)))
+        QueryCompiler.compile(from[Nums].map(n => (n.f - n.d: Double)))
+        QueryCompiler.compile(from[Nums].map(n => (n.bd - n.d: BigDecimal)))
 
     test("multiplication picks the wider operand type"):
-        from(Nums).map(n => expect[Int](n.i * n.i))
-        from(Nums).map(n => expect[Long](n.i * n.l))
-        from(Nums).map(n => expect[Float](n.i * n.f))
-        from(Nums).map(n => expect[Double](n.i * n.d))
-        from(Nums).map(n => expect[BigDecimal](n.i * n.bd))
+        QueryCompiler.compile(from[Nums].map(n => (n.i * n.i: Int)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i * n.l: Long)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i * n.f: Float)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i * n.d: Double)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i * n.bd: BigDecimal)))
 
     test("a literal widens the result just like a column does"):
-        from(Nums).map(n => expect[Int](n.i + 1))
-        from(Nums).map(n => expect[Long](n.i + 1L))
-        from(Nums).map(n => expect[Float](n.i + 1.0f))
-        from(Nums).map(n => expect[Double](n.i + 1.0))
-        from(Nums).map(n => expect[BigDecimal](n.i + BigDecimal(1)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i + 1: Int)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i + 1L: Long)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i + 1.0f: Float)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i + 1.0: Double)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i + BigDecimal(1): BigDecimal)))
 
     test("an optional operand on either side makes the result optional"):
-        from(Nums).map(n => expect[Option[Int]](n.oi + n.i))
-        from(Nums).map(n => expect[Option[Int]](n.i + n.oi))
-        from(Nums).map(n => expect[Option[Int]](n.oi + n.oi))
-        from(Nums).map(n => expect[Option[Double]](n.oi + n.od))
-        from(Nums).map(n => expect[Option[Double]](n.od + n.d))
-        from(Nums).map(n => expect[Option[BigDecimal]](n.oi + n.bd))
-        from(Nums).map(n => expect[Option[Long]](n.oi - n.l))
-        from(Nums).map(n => expect[Option[Float]](n.oi * n.f))
+        QueryCompiler.compile(from[Nums].map(n => (n.oi + n.i: Option[Int])))
+        QueryCompiler.compile(from[Nums].map(n => (n.i + n.oi: Option[Int])))
+        QueryCompiler.compile(from[Nums].map(n => (n.oi + n.oi: Option[Int])))
+        QueryCompiler.compile(from[Nums].map(n => (n.oi + n.od: Option[Double])))
+        QueryCompiler.compile(from[Nums].map(n => (n.od + n.d: Option[Double])))
+        QueryCompiler.compile(from[Nums].map(n => (n.oi + n.bd: Option[BigDecimal])))
+        QueryCompiler.compile(from[Nums].map(n => (n.oi - n.l: Option[Long])))
+        QueryCompiler.compile(from[Nums].map(n => (n.oi * n.f: Option[Float])))
 
     test("an optional literal makes the result optional"):
-        from(Nums).map(n => expect[Option[Int]](n.i + Option(1)))
-        from(Nums).map(n => expect[Option[Long]](n.oi + 1L))
+        QueryCompiler.compile(from[Nums].map(n => (n.i + Option(1): Option[Int])))
+        QueryCompiler.compile(from[Nums].map(n => (n.oi + 1L: Option[Long])))
 
-    test("division and modulo always yield an optional decimal"):
-        from(Nums).map(n => expect[Option[BigDecimal]](n.i / n.i))
-        from(Nums).map(n => expect[Option[BigDecimal]](n.d / n.d))
-        from(Nums).map(n => expect[Option[BigDecimal]](n.i % n.i))
-        from(Nums).map(n => expect[Option[BigDecimal]](mod(n.i, n.i)))
-        from(Nums).map(n => expect[Option[BigDecimal]](round(n.d, 2)))
+    test("division and modulo follow the numeric lattice while mod and round return a decimal"):
+        QueryCompiler.compile(from[Nums].map(n => (n.i / n.i: Int)))
+        QueryCompiler.compile(from[Nums].map(n => (n.d / n.d: Double)))
+        QueryCompiler.compile(from[Nums].map(n => (n.i % n.i: Int)))
+        QueryCompiler.compile(from[Nums].map(n => (mod(n.i, n.i): Option[BigDecimal])))
+        QueryCompiler.compile(from[Nums].map(n => (round(n.d, 2): Option[BigDecimal])))
 
     test("unary signs and abs keep the operand type"):
-        from(Nums).map(n => expect[Int](+n.i))
-        from(Nums).map(n => expect[Int](-n.i))
-        from(Nums).map(n => expect[BigDecimal](-n.bd))
-        from(Nums).map(n => expect[Option[Int]](-n.oi))
-        from(Nums).map(n => expect[Int](abs(n.i)))
-        from(Nums).map(n => expect[Option[Double]](abs(n.od)))
+        QueryCompiler.compile(from[Nums].map(n => (+n.i: Int)))
+        QueryCompiler.compile(from[Nums].map(n => (-n.i: Int)))
+        QueryCompiler.compile(from[Nums].map(n => (-n.bd: BigDecimal)))
+        QueryCompiler.compile(from[Nums].map(n => (-n.oi: Option[Int])))
+        QueryCompiler.compile(from[Nums].map(n => (abs(n.i): Int)))
+        QueryCompiler.compile(from[Nums].map(n => (abs(n.od): Option[Double])))
 
     test("floor and ceil yield an optional decimal regardless of the operand"):
-        from(Nums).map(n => expect[Option[BigDecimal]](floor(n.i)))
-        from(Nums).map(n => expect[Option[BigDecimal]](floor(n.d)))
-        from(Nums).map(n => expect[Option[BigDecimal]](ceil(n.bd)))
-        from(Nums).map(n => expect[Option[BigDecimal]](ceil(n.od)))
+        QueryCompiler.compile(from[Nums].map(n => (floor(n.i): Option[BigDecimal])))
+        QueryCompiler.compile(from[Nums].map(n => (floor(n.d): Option[BigDecimal])))
+        QueryCompiler.compile(from[Nums].map(n => (ceil(n.bd): Option[BigDecimal])))
+        QueryCompiler.compile(from[Nums].map(n => (ceil(n.od): Option[BigDecimal])))
 
     test("the floating point functions yield an optional decimal"):
-        from(Nums).map(n => expect[Option[BigDecimal]](sin(n.i)))
-        from(Nums).map(n => expect[Option[BigDecimal]](sqrt(n.d)))
-        from(Nums).map(n => expect[Option[BigDecimal]](power(n.i, 2)))
-        from(Nums).map(n => expect[Option[BigDecimal]](ln(n.f)))
+        QueryCompiler.compile(from[Nums].map(n => (sin(n.i): Option[BigDecimal])))
+        QueryCompiler.compile(from[Nums].map(n => (sqrt(n.d): Option[BigDecimal])))
+        QueryCompiler.compile(from[Nums].map(n => (power(n.i, 2): Option[BigDecimal])))
+        QueryCompiler.compile(from[Nums].map(n => (ln(n.f): Option[BigDecimal])))
 
     test("count yields a long and sum and avg an optional decimal"):
-        from(Nums).map(_ => expect[Long](count()))
-        from(Nums).map(n => expect[Long](count(n.i)))
-        from(Nums).map(n => expect[Long](count(n.oi)))
-        from(Nums).map(n => expect[Long](countDistinct(n.i)))
-        from(Nums).map(n => expect[Option[BigDecimal]](sum(n.i)))
-        from(Nums).map(n => expect[Option[BigDecimal]](sum(n.bd)))
-        from(Nums).map(n => expect[Option[BigDecimal]](avg(n.i)))
-        from(Nums).map(n => expect[Option[BigDecimal]](stddevPop(n.d)))
+        QueryCompiler.compile(from[Nums].map(_ => (count(): Long)))
+        QueryCompiler.compile(from[Nums].map(n => (count(n.i): Long)))
+        QueryCompiler.compile(from[Nums].map(n => (count(n.oi): Long)))
+        QueryCompiler.compile(from[Nums].map(n => (countDistinct(n.i): Long)))
+        QueryCompiler.compile(from[Nums].map(n => (sum(n.i): Option[BigDecimal])))
+        QueryCompiler.compile(from[Nums].map(n => (sum(n.bd): Option[BigDecimal])))
+        QueryCompiler.compile(from[Nums].map(n => (avg(n.i): Option[BigDecimal])))
+        QueryCompiler.compile(from[Nums].map(n => (stddevPop(n.d): Option[BigDecimal])))
 
     test("max and min keep the operand type but make it optional"):
-        from(Nums).map(n => expect[Option[Int]](max(n.i)))
-        from(Nums).map(n => expect[Option[Int]](min(n.i)))
-        from(Nums).map(n => expect[Option[Int]](max(n.oi)))
-        from(Nums).map(n => expect[Option[BigDecimal]](min(n.bd)))
-        from(Texts).map(t => expect[Option[String]](max(t.s)))
-        from(Texts).map(t => expect[Option[String]](anyValue(t.s)))
+        QueryCompiler.compile(from[Nums].map(n => (max(n.i): Option[Int])))
+        QueryCompiler.compile(from[Nums].map(n => (min(n.i): Option[Int])))
+        QueryCompiler.compile(from[Nums].map(n => (max(n.oi): Option[Int])))
+        QueryCompiler.compile(from[Nums].map(n => (min(n.bd): Option[BigDecimal])))
+        QueryCompiler.compile(from[Texts].map(t => (max(t.s): Option[String])))
+        QueryCompiler.compile(from[Texts].map(t => (anyValue(t.s): Option[String])))
 
     test("a window function keeps the type of its aggregate"):
-        from(Nums).map(_ => expect[Long](count().over()))
-        from(Nums).map(_ => expect[Long](rowNumber().over()))
-        from(Nums).map(n => expect[Option[BigDecimal]](sum(n.i).over()))
-        from(Nums).map(n => expect[Option[Int]](max(n.i).over()))
+        QueryCompiler.compile(from[Nums].map(_ => (count().over(): Long)))
+        QueryCompiler.compile(from[Nums].map(_ => (rowNumber().over(): Long)))
+        QueryCompiler.compile(from[Nums].map(n => (sum(n.i).over(): Option[BigDecimal])))
+        QueryCompiler.compile(from[Nums].map(n => (max(n.i).over(): Option[Int])))
 
     test("numeric operators and functions reject non-numeric operands"):
-        assert(compileErrors("""from(Texts).map(t => t.s + t.s)""").startsWith("error: Types java.lang.String and java.lang.String cannot be added."))
-        assert(compileErrors("""from(Texts).map(t => t.s - t.s)""").startsWith("error: Types java.lang.String and java.lang.String cannot be subtracted."))
-        assert(compileErrors("""from(Texts).map(t => t.s * t.s)""").startsWith("error: The arguments type should be numeric, but got java.lang.String."))
-        assert(compileErrors("""from(Texts).map(t => t.s / t.s)""").startsWith("error: The arguments type should be numeric, but got java.lang.String."))
-        assert(compileErrors("""from(Texts).map(t => abs(t.s))""").startsWith("error: The arguments type should be numeric, but got java.lang.String."))
-        assert(compileErrors("""from(Texts).map(t => sum(t.s))""").startsWith("error: The arguments type should be numeric, but got java.lang.String."))
-        assert(compileErrors("""from(Nums).map(n => n.i + "x")""").startsWith("error: Types scala.Int and java.lang.String cannot be added."))
+        assert(compileErrors("""QueryCompiler.compile(from[Texts].map(t => t.s - t.s))""").contains("Types String and String cannot be subtracted"))
+        assert(compileErrors("""QueryCompiler.compile(from[Texts].map(t => t.s * t.s))""").contains("Type String cannot be converted to SQL numeric"))
+        assert(compileErrors("""QueryCompiler.compile(from[Texts].map(t => t.s / t.s))""").contains("Type String cannot be converted to SQL numeric"))
+        assert(compileErrors("""QueryCompiler.compile(from[Texts].map(t => abs(t.s)))""").contains("Type String cannot be converted to SQL numeric"))
+        assert(compileErrors("""QueryCompiler.compile(from[Texts].map(t => sum(t.s)))""").contains("Type String cannot be converted to SQL numeric"))
+        assert(compileErrors("""QueryCompiler.compile(from[Nums].map(n => n.i + new Thread))""").contains("Types Int and Thread cannot be added"))

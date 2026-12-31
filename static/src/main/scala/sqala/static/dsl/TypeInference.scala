@@ -1,23 +1,22 @@
 package sqala.static.dsl
 
 import sqala.ast.expr.{SqlTimeZoneMode, SqlType}
-import sqala.ir.{IrExpr, IrInRightOperand}
 import sqala.metadata.*
-import sqala.static.dsl.table.{AsTableParam, MappedTable, Table}
+import sqala.static.dsl.statement.query.Query
 
 import java.time.{LocalDateTime, OffsetDateTime}
 import scala.NamedTuple.NamedTuple
-import scala.compiletime.error
+import scala.annotation.{implicitAmbiguous, implicitNotFound}
 import scala.compiletime.ops.boolean.||
 import scala.deriving.Mirror
-import scala.quoted.{Quotes, Type, Expr as ScalaExpr}
 import scala.util.NotGiven
 
 /**
- * Determines whether two types are compatible for comparison
- * operators (===, <>, >, <, etc.).
+ * Determines whether two types are compatible for comparison operators.
  */
-trait CanCompare[A, B]
+@implicitAmbiguous("Cannot compare types ${A} and ${B}.")
+@implicitNotFound("Cannot compare types ${A} and ${B}.")
+trait CanCompare[-A, -B]
 
 object CanCompare:
     given number[A: SqlNumber, B: SqlNumber]: CanCompare[A, B]()
@@ -52,33 +51,19 @@ object CanCompare:
 
     given custom[T, R](using CustomField[T, R]): CanCompare[T, T]()
 
-    given customAndOptionCustom[T, R](using
-        CustomField[T, R]
-    ): CanCompare[T, Option[T]]()
+    given customAndOptionCustom[T, R](using CustomField[T, R]): CanCompare[T, Option[T]]()
 
-    given optionCustomAndCustom[T, R](using
-        CustomField[T, R]
-    ): CanCompare[Option[T], T]()
+    given optionCustomAndCustom[T, R](using CustomField[T, R]): CanCompare[Option[T], T]()
 
-    given optionCustom[T, R](using
-        CustomField[T, R]
-    ): CanCompare[Option[T], Option[T]]()
+    given optionCustom[T, R](using CustomField[T, R]): CanCompare[Option[T], Option[T]]()
 
-    given array[A, B](using
-        CanCompare[A, B]
-    ): CanCompare[Array[A], Array[B]]()
+    given array[A, B](using CanCompare[A, B]): CanCompare[Array[A], Array[B]]()
 
-    given arrayAndOptionArray[A, B](using
-        CanCompare[A, B]
-    ): CanCompare[Array[A], Option[Array[B]]]()
+    given arrayAndOptionArray[A, B](using CanCompare[A, B]): CanCompare[Array[A], Option[Array[B]]]()
 
-    given optionArrayAndArray[A, B](using
-        CanCompare[A, B]
-    ): CanCompare[Option[Array[A]], Array[B]]()
+    given optionArrayAndArray[A, B](using CanCompare[A, B]): CanCompare[Option[Array[A]], Array[B]]()
 
-    given optionArray[A, B](using
-        CanCompare[A, B]
-    ): CanCompare[Option[Array[A]], Option[Array[B]]]()
+    given optionArray[A, B](using CanCompare[A, B]): CanCompare[Option[Array[A]], Option[Array[B]]]()
 
     given tuple[AH, AT <: Tuple, BH, BT <: Tuple](using
         CanCompare[AH, BH],
@@ -100,159 +85,40 @@ object CanCompare:
         CanCompare[AT, BT]
     ): CanCompare[Option[AH *: AT], Option[BH *: BT]]()
 
-    given tuple1[AH, BH](using
-        CanCompare[AH, BH]
-    ): CanCompare[AH *: EmptyTuple, BH *: EmptyTuple]()
+    given tuple1[AH, BH](using CanCompare[AH, BH]): CanCompare[AH *: EmptyTuple, BH *: EmptyTuple]()
 
-    given tuple1AndOptionTuple1[AH, BH](using
-        CanCompare[AH, BH]
-    ): CanCompare[AH *: EmptyTuple, Option[BH *: EmptyTuple]]()
+    given tuple1AndOptionTuple1[AH, BH](using CanCompare[AH, BH]): CanCompare[AH *: EmptyTuple, Option[BH *: EmptyTuple]]()
 
-    given optionTuple1AndTuple1[AH, BH](using
-        CanCompare[AH, BH]
-    ): CanCompare[Option[AH *: EmptyTuple], BH *: EmptyTuple]()
+    given optionTuple1AndTuple1[AH, BH](using CanCompare[AH, BH]): CanCompare[Option[AH *: EmptyTuple], BH *: EmptyTuple]()
 
-    given optionTuple1AndOptionTuple1[AH, BH](using
-        CanCompare[AH, BH]
-    ): CanCompare[Option[AH *: EmptyTuple], Option[BH *: EmptyTuple]]()
+    given optionTuple1AndOptionTuple1[AH, BH](using CanCompare[AH, BH]): CanCompare[Option[AH *: EmptyTuple], Option[BH *: EmptyTuple]]()
 
-    inline given fallback[A, B](using NotGiven[CanCompare[A, B]]): CanCompare[A, B] =
-        ${ errorMacro[A, B] }
-
-    def errorMacro[A: Type, B: Type](using q: Quotes): Nothing =
-        import q.reflect.*
-
-        val aType = Type.show[A]
-        val bType = Type.show[B]
-
-        report.errorAndAbort(s"Cannot compare types $aType and $bType.")
+    given quantified[A, B](using
+        CanCompare[A, B]
+    ): CanCompare[A, QuantifiedSubquery[B]]()
 
 /**
- * Lifts values, tuples, sequences, and arrays into `in` operands,
- * computing the result type and kind tuple. `CL` is the
- * current query context level.
+ * Computes the result type of a comparison.
  */
-trait In[A, B, CL <: Int]:
-    /**
-     * The result type.
-     */
+@implicitAmbiguous("Cannot compare types ${A} and ${B}.")
+@implicitNotFound("Cannot compare types ${A} and ${B}.")
+trait Relation[-A, -B]:
     type R
 
-    /**
-     * The kind tuple.
-     */
-    type KS <: Tuple
-
-    /**
-     * Converts the value to a list of expressions.
-     */
-    def asExprs(x: B): List[Expr[?, ?]]
-
-    /**
-     * Converts the value to a single expression, wrapping multiple
-     * operands in a tuple. Subqueries are passed through without
-     * wrapping.
-     */
-    def asIrExpr(expr: IrExpr, x: B): IrExpr =
-        val exprList = asExprs(x)
-        IrExpr.In(
-            expr,
-            IrInRightOperand.Values(exprList.map(_.expr)),
-            false
-        )
-
-object In:
-    type Aux[A, B, CL <: Int, O, OKS <: Tuple] = In[A, B, CL]:
+object Relation:
+    type Aux[A, B, O] = Relation[A, B]:
         type R = O
 
-        type KS = OKS
-
-    given expr[A, B, CL <: Int](using
-        ab: AsExpr[B, CL],
-        r: Relation[A, ab.R],
-        kt: KindToTuple[ab.K]
-    ): Aux[A, B, CL, r.R, kt.R] =
-        new In[A, B, CL]:
-            type R = r.R
-
-            type KS = kt.R
-
-            def asExprs(x: B): List[Expr[?, ?]] =
-                ab.asExpr(x) :: Nil
-
-    given tuple[A, H, T <: Tuple, CL <: Int](using
-        ah: AsExpr[H, CL],
-        t: In[A, T, CL],
-        rh: Relation[A, ah.R],
-        r: Relation[rh.R, t.R],
-        kth: KindToTuple[ah.K],
-        c: CombineKindTuple[kth.R, t.KS]
-    ): Aux[A, H *: T, CL, r.R, c.R] =
-        new In[A, H *: T, CL]:
-            type R = r.R
-
-            type KS = c.R
-
-            def asExprs(x: H *: T): List[Expr[?, ?]] =
-                ah.asExpr(x.head) :: t.asExprs(x.tail)
-
-    given tuple1[A, H, CL <: Int](using
-        ah: AsExpr[H, CL],
-        r: Relation[A, ah.R],
-        kth: KindToTuple[ah.K]
-    ): Aux[A, H *: EmptyTuple, CL, r.R, kth.R] =
-        new In[A, H *: EmptyTuple, CL]:
-            type R = r.R
-
-            type KS = kth.R
-
-            def asExprs(x: H *: EmptyTuple): List[Expr[?, ?]] =
-                ah.asExpr(x.head) :: Nil
-
-    given seq[A, B, S <: Seq[B], CL <: Int](using
-        ab: AsExpr[B, CL],
-        r: Relation[A, B]
-    ): Aux[A, S, CL, r.R, Value *: EmptyTuple] =
-        new In[A, S, CL]:
-            type R = r.R
-
-            type KS = Value *: EmptyTuple
-
-            def asExprs(x: S): List[Expr[?, ?]] =
-                x.toList.map(i => ab.asExpr(i))
-
-    given array[A, B, CL <: Int](using
-        ab: AsExpr[B, CL],
-        r: Relation[A, B],
-    ): Aux[A, Array[B], CL, r.R, Value *: EmptyTuple] =
-        new In[A, Array[B], CL]:
-            type R = r.R
-
-            type KS = Value *: EmptyTuple
-
-            def asExprs(x: Array[B]): List[Expr[?, ?]] =
-                x.toList.map(i => ab.asExpr(i))
-
-    inline given fallback[A, B, CL <: Int](using
-        NotGiven[In[A, B, CL]]
-    ): Aux[A, B, CL, Boolean, EmptyTuple] =
-        ${ errorMacro[A, B] }
-
-    def errorMacro[A: Type, B: Type](using q: Quotes): Nothing =
-        import q.reflect.*
- 
-        val aType = Type.show[A]
-        val bType = Type.show[B]
- 
-        report.errorAndAbort(s"Cannot use type $bType as an in operand of type $aType.")
+    given relation[A, B](using CanCompare[A, B]): Aux[A, B, WrapIf[Boolean, IsOption[A] || IsOption[B], Option]] =
+        new Relation[A, B]:
+            type R = WrapIf[Boolean, IsOption[A] || IsOption[B], Option]
 
 /**
- * Computes the result type of addition (via `+`).
+ * Computes the result type of addition.
  */
-trait Plus[A, B]:
-    /**
-     * The result type.
-     */
+@implicitAmbiguous("Types ${A} and ${B} cannot be added.")
+@implicitNotFound("Types ${A} and ${B} cannot be added.")
+trait Plus[-A, -B]:
     type R
 
 object Plus:
@@ -275,24 +141,16 @@ object Plus:
         new Plus[A, B]:
             type R = TimeResult[A, B]
 
-    inline given fallback[A, B](using NotGiven[Plus[A, B]]): Aux[A, B, Nothing] =
-        ${ errorMacro[A, B] }
-
-    def errorMacro[A: Type, B: Type](using q: Quotes): Nothing =
-        import q.reflect.*
-
-        val aType = Type.show[A]
-        val bType = Type.show[B]
-
-        report.errorAndAbort(s"Types $aType and $bType cannot be added.")
+    given string[A: SqlString, B: SqlString]: Aux[A, B, WrapIf[String, IsOption[A] || IsOption[B], Option]] =
+        new Plus[A, B]:
+            type R = WrapIf[String, IsOption[A] || IsOption[B], Option]
 
 /**
- * Computes the result type of subtraction (via `-`).
+ * Computes the result type of subtraction.
  */
-trait Minus[A, B]:
-    /**
-     * The result type.
-     */
+@implicitAmbiguous("Types ${A} and ${B} cannot be subtracted.")
+@implicitNotFound("Types ${A} and ${B} cannot be subtracted.")
+trait Minus[-A, -B]:
     type R
 
 object Minus:
@@ -335,45 +193,12 @@ object Minus:
         new Minus[A, B]:
             type R = TimeResult[A, B]
 
-    inline given fallback[A, B](using NotGiven[Minus[A, B]]): Aux[A, B, Nothing] =
-        ${ errorMacro[A, B] }
-
-    def errorMacro[A: Type, B: Type](using q: Quotes): Nothing =
-        import q.reflect.*
-
-        val aType = Type.show[A]
-        val bType = Type.show[B]
-
-        report.errorAndAbort(s"Types $aType and $bType cannot be subtracted.")
-
 /**
- * Computes the result type of a comparison.
- * Always wraps `Boolean` with `Option` if either side is optional.
+ * Computes the result type of a conditional expression.
  */
-trait Relation[A, B]:
-    /**
-     * The result type.
-     */
-    type R
-
-object Relation:
-    type Aux[A, B, O] = Relation[A, B]:
-        type R = O
-
-    given relation[A, B](using
-        CanCompare[A, B]
-    ): Aux[A, B, WrapIf[Boolean, IsOption[A] || IsOption[B], Option]] =
-        new Relation[A, B]:
-            type R = WrapIf[Boolean, IsOption[A] || IsOption[B], Option]
-
-/**
- * Computes the result type of a conditional expression (such as
- * `caseWhen` or `ifNull`).
- */
-trait Return[A, B]:
-    /**
-     * The result type.
-     */
+@implicitAmbiguous("Types ${A} and ${B} are incompatible.")
+@implicitNotFound("Types ${A} and ${B} are incompatible.")
+trait Return[-A, -B]:
     type R
 
 object Return:
@@ -448,122 +273,98 @@ object Return:
         new Return[A, B]:
             type R = TimeResult[A, B]
 
-    given custom[T, R](using
-        CustomField[T, R]
-    ): Aux[T, T, T] =
+    given custom[T, R](using CustomField[T, R]): Aux[T, T, T] =
         new Return[T, T]:
             type R = T
 
-    given customAndOptionCustom[T, R](using
-        CustomField[T, R]
-    ): Aux[T, Option[T], Option[T]] =
+    given customAndOptionCustom[T, R](using CustomField[T, R]): Aux[T, Option[T], Option[T]] =
         new Return[T, Option[T]]:
             type R = Option[T]
 
-    given optionCustomAndCustom[T, R](using
-        CustomField[T, R]
-    ): Aux[Option[T], T, Option[T]] =
+    given optionCustomAndCustom[T, R](using CustomField[T, R]): Aux[Option[T], T, Option[T]] =
         new Return[Option[T], T]:
             type R = Option[T]
 
-    given optionCustom[T, R](using
-        CustomField[T, R]
-    ): Aux[Option[T], Option[T], Option[T]] =
+    given optionCustom[T, R](using CustomField[T, R]): Aux[Option[T], Option[T], Option[T]] =
         new Return[Option[T], Option[T]]:
             type R = Option[T]
 
-    given array[A, B](using
-        r: Return[A, B]
-    ): Aux[Array[A], Array[B], Array[r.R]] =
+    given array[A, B](using result: Return[A, B]): Aux[Array[A], Array[B], Array[result.R]] =
         new Return[Array[A], Array[B]]:
-            type R = Array[r.R]
+            type R = Array[result.R]
 
-    given arrayAndOptionArray[A, B](using
-        r: Return[A, B]
-    ): Aux[Array[A], Option[Array[B]], Option[Array[r.R]]] =
+    given arrayAndOptionArray[A, B](using result: Return[A, B]): Aux[Array[A], Option[Array[B]], Option[Array[result.R]]] =
         new Return[Array[A], Option[Array[B]]]:
-            type R = Option[Array[r.R]]
+            type R = Option[Array[result.R]]
 
-    given optionArrayAndArray[A, B](using
-        r: Return[A, B]
-    ): Aux[Option[Array[A]], Array[B], Option[Array[r.R]]] =
+    given optionArrayAndArray[A, B](using result: Return[A, B]): Aux[Option[Array[A]], Array[B], Option[Array[result.R]]] =
         new Return[Option[Array[A]], Array[B]]:
-            type R = Option[Array[r.R]]
+            type R = Option[Array[result.R]]
 
-    given optionArray[A, B](using
-        r: Return[A, B]
-    ): Aux[Option[Array[A]], Option[Array[B]], Option[Array[r.R]]] =
+    given optionArray[A, B](using result: Return[A, B]): Aux[Option[Array[A]], Option[Array[B]], Option[Array[result.R]]] =
         new Return[Option[Array[A]], Option[Array[B]]]:
-            type R = Option[Array[r.R]]
-
-    inline given fallback[A, B](using NotGiven[Return[A, B]]): Aux[A, B, Nothing] =
-        ${ errorMacro[A, B] }
-
-    def errorMacro[A: Type, B: Type](using q: Quotes): Nothing =
-        import q.reflect.*
-
-        val aType = Type.show[A]
-        val bType = Type.show[B]
-
-        report.errorAndAbort(s"Types $aType and $bType are incompatible.")
+            type R = Option[Array[result.R]]
 
 /**
- * Computes the result type of a coalesce expression.
+ * Determines whether a value can appear on the right side of `in`.
  */
-trait CoalesceReturn[A, B]:
-    /**
-     * The result type.
-     */
+@implicitAmbiguous("Cannot use type ${B} as an in operand of type ${A}.")
+@implicitNotFound("Cannot use type ${B} as an in operand of type ${A}.")
+trait In[-A, -B]:
     type R
 
-object CoalesceReturn:
-    type Aux[A, B, O] = CoalesceReturn[A, B]:
+object In:
+    type Aux[A, B, O] = In[A, B]:
         type R = O
 
-    given nonEmpty[A, B](using
-        p: NotGiven[B <:< Option[?]],
-        r: Return[A, B]
-    ): Aux[A, B, Unwrap[r.R, Option]] =
-        new CoalesceReturn[A, B]:
-            type R = Unwrap[r.R, Option]
+    given expr[A, B](using
+        result: Relation[A, B],
+        notTuple: NotGiven[B <:< Tuple],
+        notSequence: NotGiven[B <:< Seq[?]],
+        notArray: NotGiven[B <:< Array[?]],
+        notQuery: NotGiven[B <:< Query[?]]
+    ): Aux[A, B, result.R] =
+        new In[A, B]:
+            type R = result.R
 
-    given empty[A, B](using
-        p: B <:< Option[?],
-        r: Return[A, B]
-    ): Aux[A, B, r.R] =
-        new CoalesceReturn[A, B]:
-            type R = r.R
+    given tuple[A, H, T <: Tuple](using
+        head: Relation[A, H],
+        tail: In[A, T],
+        result: Relation[head.R, tail.R]
+    ): Aux[A, H *: T, result.R] =
+        new In[A, H *: T]:
+            type R = result.R
 
-/**
- * Validates that an argument type is acceptable for a given requirement,
- * producing a readable compile-time error when it is not.
- */
-trait ValidateArgType[F[_], T, N <: String]
+    given tuple1[A, H](using
+        result: Relation[A, H]
+    ): Aux[A, H *: EmptyTuple, result.R] =
+        new In[A, H *: EmptyTuple]:
+            type R = result.R
 
-object ValidateArgType:
-    given validate[F[_], T, N <: String](using F[T]): ValidateArgType[F, T, N]()
+    given seq[A, B](using
+        result: Relation[A, B]
+    ): Aux[A, Seq[B], result.R] =
+        new In[A, Seq[B]]:
+            type R = result.R
 
-    inline given fallback[F[_], T, N <: String](using NotGiven[F[T]]): ValidateArgType[F, T, N] =
-        ${ errorMacro[F, T, N] }
+    given array[A, B](using
+        result: Relation[A, B]
+    ): Aux[A, Array[B], result.R] =
+        new In[A, Array[B]]:
+            type R = result.R
 
-    def errorMacro[F[_]: Type, T: Type, N <: String : Type](using q: Quotes): ScalaExpr[ValidateArgType[F, T, N]] =
-        import q.reflect.*
-
-        val typeName = Type.show[T]
-
-        if typeName.contains("Nothing") then
-            '{
-                new ValidateArgType[F, T, N] {}
-            }
-        else
-            val needTypeName = Type.show[N].replace("\"", "")
-
-            report.errorAndAbort(s"The arguments type should be $needTypeName, but got $typeName.")
+    given query[A, B](using
+        result: Relation[A, B]
+    ): Aux[A, Query[B], result.R] =
+        new In[A, Query[B]]:
+            type R = result.R
 
 /**
  * Determines whether a type can be used as a `rows` or `groups`
  * frame bound.
  */
+@implicitAmbiguous("Frame bound type is incompatible with the `sortBy` expression.")
+@implicitNotFound("Frame bound type is incompatible with the `sortBy` expression.")
 trait CanInRowsOrGroupsFrame[T]
 
 object CanInRowsOrGroupsFrame:
@@ -573,15 +374,12 @@ object CanInRowsOrGroupsFrame:
 
     given nothing: CanInRowsOrGroupsFrame[Nothing]()
 
-    inline given fallback[T](using
-        NotGiven[CanInRowsOrGroupsFrame[T]]
-    ): CanInRowsOrGroupsFrame[T] =
-        error("Window frame type is incompatible with the ordering expression.")
-
 /**
  * Determines whether `S` and `T` can be used together in a `range`
  * frame (`S` is the sort key type, `T` is the bound type).
  */
+@implicitAmbiguous("Frame bound type is incompatible with the `sortBy` expression.")
+@implicitNotFound("Frame bound type is incompatible with the `sortBy` expression.")
 trait CanInRangeFrame[S, T]
 
 object CanInRangeFrame:
@@ -595,17 +393,18 @@ object CanInRangeFrame:
 
     given nothing[S]: CanInRangeFrame[S, Nothing]()
 
-    inline given fallback[S, T](using
-        NotGiven[CanInRangeFrame[S, T]]
-    ): CanInRangeFrame[S, T] =
-        error("Window frame type is incompatible with the ordering expression.")
-
 /**
  * Provides the target type for a `as` method.
  */
-trait Cast[T, R]:
+@implicitAmbiguous("Cannot convert type ${T} to type ${R}.")
+@implicitNotFound("Cannot convert type ${T} to type ${R}.")
+trait Cast[-T, R]:
     /**
      * The target type.
+     *
+     * {{{
+     * summon[Cast[Int, String]].castType
+     * }}}
      */
     def castType: SqlType
 
@@ -646,22 +445,13 @@ object Cast:
         def castType: SqlType =
             SqlType.Timestamp(Some(SqlTimeZoneMode.With))
 
-    inline given fallback[A, B](using NotGiven[Cast[A, B]]): Cast[A, B] =
-        ${ errorMacro[A, B] }
-
-    def errorMacro[A: Type, B: Type](using q: Quotes): Nothing =
-        import q.reflect.*
-
-        val aType = Type.show[A]
-        val bType = Type.show[B]
-
-        report.errorAndAbort(s"Cannot convert type $aType to type $bType.")
-
 /**
  * Constrains the types that can be used with `year`, `month`, `day`.
  * extract functions.
  */
-trait ExtractDate[T]
+@implicitAmbiguous("The argument type should be a date/datetime or interval type, but got ${T}.")
+@implicitNotFound("The argument type should be a date/datetime or interval type, but got ${T}.")
+trait ExtractDate[-T]
 
 object ExtractDate:
     given date[T: SqlDate]: ExtractDate[T]()
@@ -670,21 +460,13 @@ object ExtractDate:
 
     given interval[T: SqlInterval]: ExtractDate[T]()
 
-    inline given fallback[T](using NotGiven[ExtractDate[T]]): ExtractDate[T] =
-        ${ errorMacro[T] }
-
-    def errorMacro[T: Type](using q: Quotes): Nothing =
-        import q.reflect.*
-
-        val typeName = Type.show[T]
-
-        report.errorAndAbort(s"The argument type should be a date/datetime or interval type, but got $typeName.")
-
 /**
  * Constrains the types that can be used with `hour`, `minute`, `second`.
  * extract functions.
  */
-trait ExtractTime[T]
+@implicitAmbiguous("The argument type should be a time/datetime or interval type, but got ${T}.")
+@implicitNotFound("The argument type should be a time/datetime or interval type, but got ${T}.")
+trait ExtractTime[-T]
 
 object ExtractTime:
     given dateTime[T: SqlDateTime]: ExtractTime[T]()
@@ -693,196 +475,64 @@ object ExtractTime:
 
     given interval[T: SqlInterval]: ExtractTime[T]()
 
-    inline given fallback[T](using NotGiven[ExtractTime[T]]): ExtractTime[T] =
-        ${ errorMacro[T] }
-
-    def errorMacro[T: Type](using q: Quotes): Nothing =
-        import q.reflect.*
-
-        val typeName = Type.show[T]
-
-        report.errorAndAbort(s"The argument type should be a time/datetime or interval type, but got $typeName.")
-
 /**
- * Maps union query items, producing column expressions
- * for `union`, `unionAll`, etc. `CL` is the query context level.
+ * Maps union query rows for `union`, `unionAll`, etc.
  */
-trait Union[A, B, CL <: Int]:
+@implicitAmbiguous(
+    "`union`, `except`, and `intersect` require both sides to be mapped queries with matching column shapes. Found ${A} and ${B}. Call `map` on each side to project into matching named tuples."
+)
+@implicitNotFound(
+    "`union`, `except`, and `intersect` require both sides to be mapped queries with matching column shapes. Found ${A} and ${B}. Call `map` on each side to project into matching named tuples."
+)
+trait Union[A, B]:
     /**
      * The result type.
      */
     type R
 
-    /**
-     * The number of expressions consumed by each query item.
-     */
-    def offset(x: A): Int
-
-    /**
-     * Maps the query item at the given cursor position to a column
-     * expression.
-     */
-    def unionQueryItems(x: A, cursor: Int): R
-
 object Union:
-    type Aux[A, B, CL <: Int, O] = Union[A, B, CL]:
+    type Aux[A, B, O] = Union[A, B]:
         type R = O
 
-    given expr[A, AK <: ExprKind, AE <: Expr[A, AK], B, BK <: ExprKind, BE <: Expr[B, BK], CL <: Int](using
-        r: Return[A, B]
-    ): Aux[AE, BE, CL, Expr[r.R, Column[CL]]] =
-        new Union[AE, BE, CL]:
-            type R = Expr[r.R, Column[CL]]
+    given value[A, B](using
+        result: Return[A, B]
+    ): Aux[A, B, result.R] =
+        new Union[A, B]:
+            type R = result.R
 
-            def offset(x: AE): Int =
-                1
-
-            def unionQueryItems(x: AE, cursor: Int): R =
-                Expr(IrExpr.Column(None, s"c$cursor"))
-
-    given table[A, AL <: Int, B, BL <: Int, CL <: Int](using
+    given product[A <: Product, B <: Product](using
         ma: Mirror.ProductOf[A],
         mb: Mirror.ProductOf[B],
-        p: ma.MirroredElemTypes =:= mb.MirroredElemTypes
-    ): Aux[Table[A, Column, AL], Table[B, Column, BL], CL, Table[A, Column, CL]] =
-        new Union[Table[A, Column, AL], Table[B, Column, BL], CL]:
-            type R = Table[A, Column, CL]
+        same: ma.MirroredElemTypes =:= mb.MirroredElemTypes,
+        notTupleA: NotGiven[A <:< Tuple],
+        notTupleB: NotGiven[B <:< Tuple]
+    ): Aux[A, B, A] =
+        new Union[A, B]:
+            type R = A
 
-            def offset(x: Table[A, Column, AL]): Int =
-                x.__metaData__.columns.size
+    given tuple[AH, AT <: Tuple, BH, BT <: Tuple](using
+        notEmptyA: NotGiven[AT =:= EmptyTuple],
+        notEmptyB: NotGiven[BT =:= EmptyTuple],
+        head: Union[AH, BH],
+        tail: Union[AT, BT]
+    ): Aux[AH *: AT, BH *: BT, head.R *: WrapToTuple[tail.R]] =
+        new Union[AH *: AT, BH *: BT]:
+            type R = head.R *: WrapToTuple[tail.R]
 
-            def unionQueryItems(x: Table[A, Column, AL], cursor: Int): R =
-                val columns = x.__metaData__.columns.indices.map: i =>
-                    s"c${cursor + i}"
-                Table(x.__table__, x.__metaData__.copy(columns = columns), false)
+    given tuple1[AH, BH](using
+        head: Union[AH, BH]
+    ): Aux[AH *: EmptyTuple, BH *: EmptyTuple, head.R *: EmptyTuple] =
+        new Union[AH *: EmptyTuple, BH *: EmptyTuple]:
+            type R = head.R *: EmptyTuple
 
-    given tableAndOptionTable[A, AL <: Int, B, BL <: Int, CL <: Int](using
-        ma: Mirror.ProductOf[A],
-        mb: Mirror.ProductOf[B],
-        p: ma.MirroredElemTypes =:= mb.MirroredElemTypes
-    ): Aux[Table[A, Column, AL], Table[Option[B], Column, BL], CL, Table[Option[A], Column, CL]] =
-        new Union[Table[A, Column, AL], Table[Option[B], Column, BL], CL]:
-            type R = Table[Option[A], Column, CL]
+    given namedTuple[AN <: Tuple, AV <: Tuple, BN <: Tuple, BV <: Tuple](using
+        result: Union[AV, BV]
+    ): Aux[NamedTuple[AN, AV], NamedTuple[BN, BV], NamedTuple[AN, WrapToTuple[result.R]]] =
+        new Union[NamedTuple[AN, AV], NamedTuple[BN, BV]]:
+            type R = NamedTuple[AN, WrapToTuple[result.R]]
 
-            def offset(x: Table[A, Column, AL]): Int =
-                x.__metaData__.columns.size
-
-            def unionQueryItems(x: Table[A, Column, AL], cursor: Int): R =
-                val columns = x.__metaData__.columns.indices.map: i =>
-                    s"c${cursor + i}"
-                Table(x.__table__, x.__metaData__.copy(columns = columns), false)
-
-    given optionTableAndTable[A, AL <: Int, B, BL <: Int, CL <: Int](using
-        ma: Mirror.ProductOf[A],
-        mb: Mirror.ProductOf[B],
-        p: ma.MirroredElemTypes =:= mb.MirroredElemTypes
-    ): Aux[Table[Option[A], Column, AL], Table[B, Column, BL], CL, Table[Option[A], Column, CL]] =
-        new Union[Table[Option[A], Column, AL], Table[B, Column, BL], CL]:
-            type R = Table[Option[A], Column, CL]
-
-            def offset(x: Table[Option[A], Column, AL]): Int =
-                x.__metaData__.columns.size
-
-            def unionQueryItems(x: Table[Option[A], Column, AL], cursor: Int): R =
-                val columns = x.__metaData__.columns.indices.map: i =>
-                    s"c${cursor + i}"
-                Table(x.__table__, x.__metaData__.copy(columns = columns), false)
-
-    given optionTableAndOptionTable[A, AL <: Int, B, BL <: Int, CL <: Int](using
-        ma: Mirror.ProductOf[A],
-        mb: Mirror.ProductOf[B],
-        p: ma.MirroredElemTypes =:= mb.MirroredElemTypes
-    ): Aux[Table[Option[A], Column, AL], Table[Option[B], Column, BL], CL, Table[Option[A], Column, CL]] =
-        new Union[Table[Option[A], Column, AL], Table[Option[B], Column, BL], CL]:
-            type R = Table[Option[A], Column, CL]
-
-            def offset(x: Table[Option[A], Column, AL]): Int =
-                x.__metaData__.columns.size
-
-            def unionQueryItems(x: Table[Option[A], Column, AL], cursor: Int): R =
-                val columns = x.__metaData__.columns.indices.map: i =>
-                    s"c${cursor + i}"
-                Table(x.__table__, x.__metaData__.copy(columns = columns), false)
-
-    given mappedTable[AN <: Tuple, AV <: Tuple, AO <: Boolean, AL <: Int, BN <: Tuple, BV <: Tuple, BO <: Boolean, BL <: Int, CL <: Int](using
-        u: Union[AV, BV, CL],
-        a: AsTableParam[AV, CL]
-    ): Aux[MappedTable[AN, AV, AO, AL], MappedTable[BN, BV, BO, BL], CL, MappedTable[AN, WrapToTuple[u.R], AO || BO, CL]] =
-        new Union[MappedTable[AN, AV, AO, AL], MappedTable[BN, BV, BO, BL], CL]:
-            type R = MappedTable[AN, WrapToTuple[u.R], AO || BO, CL]
-
-            def offset(x: MappedTable[AN, AV, AO, AL]): Int =
-                a.offset
-
-            def unionQueryItems(x: MappedTable[AN, AV, AO, AL], cursor: Int): R =
-                new MappedTable[AN, WrapToTuple[u.R], AO || BO, CL](
-                    wrapToTuple(u.unionQueryItems(x.__items__, cursor))
-                )
-
-    given tuple[AH, AT <: Tuple, BH, BT <: Tuple, CL <: Int](using
-        an: NotGiven[AT =:= EmptyTuple],
-        bn: NotGiven[BT =:= EmptyTuple],
-        h: Union[AH, BH, CL],
-        t: Union[AT, BT, CL]
-    ): Aux[AH *: AT, BH *: BT, CL, h.R *: WrapToTuple[t.R]] =
-        new Union[AH *: AT, BH *: BT, CL]:
-            type R = h.R *: WrapToTuple[t.R]
-
-            def offset(x: AH *: AT): Int =
-                h.offset(x.head) + t.offset(x.tail)
-
-            def unionQueryItems(x: AH *: AT, cursor: Int): R =
-                h.unionQueryItems(x.head, cursor) *:
-                wrapToTuple(t.unionQueryItems(x.tail, cursor + h.offset(x.head)))
-
-    given tuple1[AH, BH, CL <: Int](using
-        h: Union[AH, BH, CL]
-    ): Aux[AH *: EmptyTuple, BH *: EmptyTuple, CL, h.R *: EmptyTuple] =
-        new Union[AH *: EmptyTuple, BH *: EmptyTuple, CL]:
-            type R = h.R *: EmptyTuple
-
-            def offset(x: AH *: EmptyTuple): Int =
-                h.offset(x.head)
-
-            def unionQueryItems(x: AH *: EmptyTuple, cursor: Int): R =
-                h.unionQueryItems(x.head, cursor) *: EmptyTuple
-
-    given namedTuple[AN <: Tuple, AV <: Tuple, BN <: Tuple, BV <: Tuple, CL <: Int](using
-        u: Union[AV, BV, CL]
-    ): Aux[NamedTuple[AN, AV], NamedTuple[BN, BV], CL, NamedTuple[AN, WrapToTuple[u.R]]] =
-        new Union[NamedTuple[AN, AV], NamedTuple[BN, BV], CL]:
-            type R = NamedTuple[AN, WrapToTuple[u.R]]
-
-            def offset(x: NamedTuple[AN, AV]): Int =
-                u.offset(x.toTuple)
-
-            def unionQueryItems(x: NamedTuple[AN, AV], cursor: Int): R =
-                NamedTuple(wrapToTuple(u.unionQueryItems(x.toTuple, cursor)))
-
-    given namedTupleAndTuple[AN <: Tuple, AV <: Tuple, BV <: Tuple, CL <: Int](using
-        u: Union[AV, BV, CL],
-    ): Aux[NamedTuple[AN, AV], BV, CL, NamedTuple[AN, WrapToTuple[u.R]]] =
-        new Union[NamedTuple[AN, AV], BV, CL]:
-            type R = NamedTuple[AN, WrapToTuple[u.R]]
-
-            def offset(x: NamedTuple[AN, AV]): Int =
-                u.offset(x.toTuple)
-
-            def unionQueryItems(x: NamedTuple[AN, AV], cursor: Int): R =
-                NamedTuple(wrapToTuple(u.unionQueryItems(x.toTuple, cursor)))
-
-    inline given fallback[A, B, CL <: Int](using NotGiven[Union[A, B, CL]]): Aux[A, B, CL, A] =
-        ${ errorMacro[A, B] }
-
-    def errorMacro[A: Type, B: Type](using q: Quotes): Nothing =
-        import q.reflect.*
-
-        val aType = Type.show[A]
-        val bType = Type.show[B]
-
-        report.errorAndAbort(
-            s"Set operations (union/except/intersect) require both sides to be " +
-            s"mapped queries with matching column shapes. " +
-            s"Found $aType and $bType. Call map on each side to project into " +
-            s"matching named tuples first."
-        )
+    given namedTupleAndTuple[AN <: Tuple, AV <: Tuple, BV <: Tuple](using
+        result: Union[AV, BV]
+    ): Aux[NamedTuple[AN, AV], BV, NamedTuple[AN, WrapToTuple[result.R]]] =
+        new Union[NamedTuple[AN, AV], BV]:
+            type R = NamedTuple[AN, WrapToTuple[result.R]]

@@ -1,61 +1,48 @@
 package sqala.static.dsl.statement.dml
 
+import sqala.ast.statement.SqlStatement
 import sqala.dialect.Dialect
-import sqala.ir.{IrStatement, IrTable, ToAst}
-import sqala.metadata.{SqlBoolean, TableMacro}
-import sqala.static.dsl.*
-import sqala.static.dsl.table.Table
+import sqala.metadata.SqlBoolean
+import sqala.static.compiler.QueryCompiler
+import sqala.static.dsl.CompileTimeOnlyError
 import sqala.util.statementToString
 
+import scala.annotation.compileTimeOnly
+
 /**
- * A `DELETE` statement builder, created by `delete[T]`.
+ * A `DELETE` statement builder.
  */
-final class Delete[T](
-    private[sqala] val table: Table[T, Column, 1],
-    private[sqala] val tree: IrStatement.Delete
-)(using private[sqala] val qc: QueryContext[1]):
+final class Delete[T <: Product](private[sqala] val statement: SqlStatement):
     /**
-     * Adds a `WHERE` clause to the `DELETE` statement. The condition
-     * must be a valid filter expression — aggregate functions, window
-     * functions, and other expressions not allowed in `where` are
-     * rejected at compile time.
+     * Adds a `WHERE` clause.
      *
      * {{{
-     * delete[User].where(_.id === 1)
+     * delete[User].where(u => u.id == 1)
      * }}}
      */
-    def where[F](f: QueryContext[1] ?=> Table[T, Column, 1] => F)(using
-        a: AsExpr[F, 1],
-        ba: ValidateArgType[SqlBoolean, a.R, "boolean"],
-        kt: KindToTuple[a.K],
-        ci: CanInSimpleClause[kt.R, "where"]
-    ): Delete[T] =
-        val condition = a.asExpr(f(table)).expr
-        new Delete(table, tree.addWhere(condition))
+    @compileTimeOnly("Method `where` can only be used at compile time.")
+    def where[F: SqlBoolean](f: T => F): Delete[T] =
+        throw new CompileTimeOnlyError("where")
 
     /**
      * Generates the SQL string for the given dialect.
      *
-     * `standardEscapeStrings` controls string literal escaping: `true` treats
-     * backslashes literally (standard behavior, e.g. PostgreSQL, Oracle);
-     * `false` uses backslashes as escape characters (e.g. MySQL).
-     *
      * {{{
-     * val sql = q.sql(PostgresqlDialect, true)
+     * delete[User].where(u => u.id == 1).sql(PostgresqlDialect)
      * }}}
      */
-    def sql(dialect: Dialect, standardEscapeStrings: Boolean = true): String =
-        statementToString(ToAst().toAst(tree), dialect, standardEscapeStrings)
+    private[sqala] def sql(dialect: Dialect, standardEscapeStrings: Boolean = true): String =
+        statementToString(statement, dialect, standardEscapeStrings)
 
 object Delete:
-    inline def apply[T <: Product]: Delete[T] =
-        given qc: QueryContext[1] = QueryContext()
-        val metaData = TableMacro.tableMetaData[T]
-        val irTable: IrTable.Ident =
-            IrTable.Ident(
-                metaData.tableName,
-                Nil
-            )
-        val table = Table[T, Column, 1](irTable, metaData)
-        val tree: IrStatement.Delete = IrStatement.Delete(irTable, None)
-        new Delete(table, tree)
+    /**
+     * Compiles a DSL `DELETE` statement and returns a renderer for the given
+     * dialect.
+     *
+     * {{{
+     * delete[User].where(u => u.id == 1).sql(PostgresqlDialect)
+     * }}}
+     */
+    extension [T <: Product](inline delete: Delete[T])
+        inline def sql: StatementSql =
+            StatementSql.fromDelete(QueryCompiler.compile(delete))

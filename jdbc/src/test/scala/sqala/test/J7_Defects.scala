@@ -26,16 +26,16 @@ class J7_Defects_Postgresql extends munit.FunSuite:
 
     test("issue A: date plus day interval should evaluate"):
         val rows =
-            db.fetch(from(JTime).map(t => (d = t.dt + 3.day))).asInstanceOf[List[(d: LocalDate)]]
+            db.fetch(from[JTime].map(t => (d = t.dt + 3.day))).asInstanceOf[List[(d: LocalDate)]]
         assertEquals(rows.map(_.d), List(LocalDate.of(2026, 2, 4)))
 
     test("issue B: time plus interval should decode as OffsetTime"):
         val rows =
-            db.fetch(from(JTime).map(t => (x = t.tm + 2.hour))).asInstanceOf[List[(x: OffsetTime)]]
+            db.fetch(from[JTime].map(t => (x = t.tm + 2.hour))).asInstanceOf[List[(x: OffsetTime)]]
         assertEquals(rows.map(_.x), List(OffsetTime.parse("11:30:00+08:00")))
 
     test("issue C: date difference interval projection reports a clean compile error"):
-        val errors = compileErrors("db.fetch(from(JTime).map(t => (iv = t.dt - t.dt)))")
+        val errors = compileErrors("db.fetch(from[JTime].map(t => (iv = t.dt - t.dt)))")
         assert(errors.nonEmpty)
         assert(!errors.contains("NoSuchElementException"))
 
@@ -66,5 +66,5 @@ class J7_MysqlIntervalGolden extends munit.FunSuite:
 
     test("date plus day interval evaluates on mysql"):
         val rows =
-            db.fetch(from(JTime).map(t => (d = t.dt + 3.day))).asInstanceOf[List[(d: LocalDate)]]
+            db.fetch(from[JTime].map(t => (d = t.dt + 3.day))).asInstanceOf[List[(d: LocalDate)]]
         assertEquals(rows.map(_.d), List(LocalDate.of(2026, 2, 4)))

@@ -30,7 +30,7 @@ case class JRepoOverlap(
  * shape on `JdbcContext`.
  */
 class J10_Repository_Parse extends munit.FunSuite:
-    private def sql(q: sqala.static.dsl.statement.query.Query[?, ?, ?, ?]): String =
+    private def sql(q: sqala.static.dsl.statement.query.Query[?]): String =
         q.sql(PostgresqlDialect)
 
     private def lines(xs: String*): String = xs.mkString("\n")

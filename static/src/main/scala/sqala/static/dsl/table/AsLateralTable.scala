@@ -1,62 +1,52 @@
 package sqala.static.dsl.table
 
-import sqala.ir.IrTable
-import sqala.static.dsl.*
+import sqala.static.dsl.FuncTable
 import sqala.static.dsl.statement.query.Query
 
-import scala.NamedTuple.NamedTuple
 import scala.annotation.{implicitAmbiguous, implicitNotFound}
-import scala.compiletime.ops.int.-
+import scala.util.NotGiven
 
 /**
- * Lifts various DSL types into a lateral table reference, setting
- * `lateral = true`. `CL` is the context level after `joinLateral`
- * incremented it by one; the level is restored here to verify that
- * the subquery correctly references columns from the left table.
+ * Type-level mapping from a lateral table source to its row type.
+ * Only subqueries are accepted by default; other lateral-capable
+ * sources must provide their own instance.
  */
-@implicitAmbiguous("This value cannot be converted to a lateral table.")
-@implicitNotFound("This value cannot be converted to a lateral table.")
-trait AsLateralTable[T, CL <: Int]:
+@implicitAmbiguous("Type ${T} cannot be converted to a lateral table.")
+@implicitNotFound(
+    "Type ${T} cannot be converted to a lateral table. " +
+    "Only query subqueries are supported, and their row type must not be a tuple; " +
+    "use a NamedTuple, case class DTO, or a single value instead."
+)
+trait AsLateralTable[T]:
     /**
-     * The table reference type.
+     * The row type produced by the lateral table source.
      */
     type R
 
-    /**
-     * The kind tuple of the outer query.
-     */
-    type OKS <: Tuple
-
-    /**
-     * Converts the value to a lateral table reference and its SQL
-     * table AST.
-     */
-    def asTable(x: T): (R, IrTable)
-
 object AsLateralTable:
-    type Aux[T, CL <: Int, O, OOKS <: Tuple] = AsLateralTable[T, CL]:
+    type Aux[T, O] = AsLateralTable[T]:
         type R = O
 
-        type OKS = OOKS
+    given subquery[T, Q <: Query[T]](using
+        notTuple: NotGiven[T <:< Tuple]
+    ): Aux[Q, T] =
+        new AsLateralTable[Q]:
+            type R = T
 
-    given subquery[N <: Tuple, V <: Tuple, QOKS <: Tuple, S <: QuerySize, L <: Int, Q <: Query[NamedTuple[N, V], QOKS, L, S], CL <: Int](using
-        p: AsTableParam[V, CL - 1],
-        e: ExcludeCurrentLevelColumn[QOKS, CL - 1],
-        i: IncludeCurrentLevelColumn[QOKS, CL - 1],
-        c: CanInSimpleClause[i.R, "subquery"],
-        vss: ValidateSubqueryScope[L, CL]
-    ): Aux[Q, CL, MappedTable[N, WrapToTuple[p.R], false, CL - 1], e.R] =
-        new AsLateralTable[Q, CL]:
-            type R = MappedTable[N, WrapToTuple[p.R], false, CL - 1]
+    given jsonTable[T](using
+        notTuple: NotGiven[T <:< Tuple]
+    ): Aux[JsonTableSource[T], T] =
+        new AsLateralTable[JsonTableSource[T]]:
+            type R = T
 
-            type OKS = e.R
+    given tableFunction[T](using
+        notTuple: NotGiven[T <:< Tuple]
+    ): Aux[FuncTable[T], T] =
+        new AsLateralTable[FuncTable[T]]:
+            type R = T
 
-            def asTable(x: Q): (R, IrTable) =
-                val irTable =
-                    IrTable.Subquery(
-                        true,
-                        x.tree,
-                        Nil
-                    )
-                val table = MappedTable[N, V, false, CL - 1](irTable)
-                (table, irTable)
+    given graphTable[O](using
+        notTuple: NotGiven[O <:< Tuple]
+    ): Aux[GraphTable[O], O] =
+        new AsLateralTable[GraphTable[O]]:
+            type R = O

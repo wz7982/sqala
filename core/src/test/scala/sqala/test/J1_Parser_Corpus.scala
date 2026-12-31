@@ -36,6 +36,7 @@ object SqlCorpus:
         "simple-case" -> """SELECT CASE "a" WHEN 1 THEN 'x' END FROM "t"""",
         "coalesce-nullif" -> """SELECT COALESCE("a", "b", 0), NULLIF("a", 0) FROM "t"""",
         "cast" -> """SELECT CAST("a" AS INTEGER), CAST("b" AS VARCHAR(10)), CAST("c" AS DECIMAL(10, 2)) FROM "t"""",
+        "cast-null" -> """SELECT CAST(NULL AS INTEGER), CAST(NULL AS VARCHAR(10))""",
         "cast-temporal" -> """SELECT CAST("a" AS DATE), CAST("b" AS TIMESTAMP WITH TIME ZONE), CAST("c" AS BOOLEAN) FROM "t"""",
         "aggregates" -> """SELECT COUNT(*), COUNT(DISTINCT "a"), SUM("a"), AVG("a"), MIN("a"), MAX("a") FROM "t"""",
         "group-having" -> """SELECT "a" FROM "t" GROUP BY "a", "b" HAVING COUNT(*) > 1""",
@@ -133,8 +134,11 @@ class J1_Parser_Corpus extends munit.FunSuite:
     test("corpus parses"):
         val failures = List.newBuilder[String]
         for (name, sql) <- queries do
-            try SqlParser.parseQuery(sql)
-            catch case ex: Exception => failures += s"$name: ${ex.getMessage}\n    $sql"
+            try
+                SqlParser.parseQuery(sql)
+            catch
+                case ex: Exception =>
+                    failures += s"$name: ${ex.getMessage}\n    $sql"
         val fs = failures.result()
         assert(fs.isEmpty, s"${fs.size} of ${queries.size} corpus entries failed to parse:\n${fs.mkString("\n")}")
 
@@ -149,7 +153,9 @@ class J1_Parser_Corpus extends munit.FunSuite:
                 checked += 1
                 if back != ast then
                     failures += s"$name\n    source:  $sql\n    printed: $printed\n    first:   $ast\n    reparsed: $back"
-            catch case ex: Exception => failures += s"$name: ${ex.getMessage}\n    $sql"
+            catch
+                case ex: Exception =>
+                    failures += s"$name: ${ex.getMessage}\n    $sql"
         val fs = failures.result()
         assert(
             fs.isEmpty,

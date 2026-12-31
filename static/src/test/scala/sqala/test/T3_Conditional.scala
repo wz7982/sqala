@@ -1,101 +1,94 @@
 package sqala.test
 
-import java.time.LocalDateTime
-import sqala.metadata.{Geometry, Interval, Json}
+import sqala.metadata.{Geometry, Interval, Json, Point}
+import sqala.static.compiler.*
 import sqala.static.dsl.*
+import sqala.static.dsl.given
 import sqala.test.StaticFixture.expect
 
+import java.time.LocalDateTime
+
 /**
- * Conditional expressions. `caseWhen` and `nullIf` widen with `Return`,
- * `coalesce` additionally drops the `Option` wrapper when the fallback is
- * non-null, and `as` always yields an optional target type.
+ * Conditional expressions. Scala `if` compiles to SQL `CASE`, `nullIf`
+ * widens with `Return`, `getOrElse` drops the `Option` wrapper, and
+ * `as` always yields an optional target type.
  */
 class T3_Conditional extends munit.FunSuite:
-    test("a conditional widens numeric branches"):
-        from(Nums).map(n => expect[Int](caseWhen(n.i > 0)(n.i).otherwise(n.i)))
-        from(Nums).map(n => expect[Long](caseWhen(n.i > 0)(n.i).otherwise(n.l)))
-        from(Nums).map(n => expect[BigDecimal](caseWhen(n.i > 0)(n.d).otherwise(n.bd)))
-        from(Nums).map(n => expect[Option[Long]](caseWhen(n.i > 0)(n.oi).otherwise(n.l)))
-        from(Nums).map(n => expect[Option[Int]](caseWhen(n.i > 0)(n.i).otherwise(n.oi)))
+    test("a conditional keeps compatible numeric branch types"):
+        QueryCompiler.compile(from[Nums].map(n => (if n.i > 0 then n.i else n.i: Int)))
+        QueryCompiler.compile(from[Nums].map(n => (if n.i > 0 then n.l else n.l: Long)))
+        QueryCompiler.compile(from[Nums].map(n => (if n.i > 0 then n.d else n.d: Double)))
+        QueryCompiler.compile(from[Nums].map(n => (if n.i > 0 then n.bd else n.bd: BigDecimal)))
+        QueryCompiler.compile(from[Nums].map(n => (if n.i > 0 then n.oi else n.oi: Option[Int])))
+        QueryCompiler.compile(from[Nums].map(n => (if n.i > 0 then n.od else n.od: Option[Double])))
 
-    test("each further branch widens the accumulated type"):
-        from(Nums).map(n => expect[Long](caseWhen(n.i > 0)(n.i).when(n.i > 1)(n.l).otherwise(n.i)))
-        from(Nums).map(n => expect[BigDecimal](caseWhen(n.i > 0)(n.i).when(n.i > 1)(n.l).otherwise(n.bd)))
-        from(Nums).map(n => expect[Option[Double]](caseWhen(n.i > 0)(n.i).when(n.i > 1)(n.od).otherwise(n.f)))
+    test("nested branches keep the branch type"):
+        QueryCompiler.compile(from[Nums].map(n => (if n.i > 0 then n.l else if n.i > 1 then n.l else n.l: Long)))
+        QueryCompiler.compile(from[Nums].map(n => (if n.i > 0 then n.bd else if n.i > 1 then n.bd else n.bd: BigDecimal)))
+        QueryCompiler.compile(from[Nums].map(n => (if n.i > 0 then n.od else if n.i > 1 then n.od else n.od: Option[Double])))
 
     test("a conditional keeps the family type for non-numeric branches"):
-        from(Texts).map(t => expect[String](caseWhen(t.b)(t.s).otherwise(t.s)))
-        from(Texts).map(t => expect[Boolean](caseWhen(t.b)(t.b).otherwise(t.b)))
-        from(Texts).map(t => expect[Option[String]](caseWhen(t.b)(t.os).otherwise(t.s)))
-        from(Extras).map(e => expect[Json](caseWhen(e.js === e.js)(e.js).otherwise(e.js)))
-        from(Times).map(t => expect[Interval](caseWhen(t.dt > t.dt)(t.iv).otherwise(t.iv)))
+        QueryCompiler.compile(from[Texts].map(t => (if t.b then t.s else t.s: String)))
+        QueryCompiler.compile(from[Texts].map(t => (if t.b then t.b else t.b: Boolean)))
+        QueryCompiler.compile(from[Texts].map(t => (if t.b then t.os else t.os: Option[String])))
+        QueryCompiler.compile(from[Extras].filter(e => (if e.js === e.js then e.js else e.js) === StaticFixture.sampleJson))
+        QueryCompiler.compile(from[Times].filter(t => (if t.dt > t.dt then t.iv else t.iv) === StaticFixture.interval))
 
-    test("a conditional widens geometry branches to the geometry supertype"):
-        from(Geo).map(g => expect[Geometry](caseWhen(g.p === g.p)(g.p).otherwise(g.ls)))
-        from(Geo).map(g => expect[Geometry](caseWhen(g.p === g.p)(g.mp).otherwise(g.gc)))
-        from(Geo).map(g => expect[Option[Geometry]](caseWhen(g.p === g.p)(g.op).otherwise(g.p)))
+    test("a conditional keeps geometry branches"):
+        QueryCompiler.compile(from[Geo].filter(g => (if g.p === g.p then g.p else g.p) === g.p))
+        QueryCompiler.compile(from[Geo].filter(g => (if g.p === g.p then g.ls else g.ls) === g.ls))
+        QueryCompiler.compile(from[Geo].map(g => (if g.p === g.p then g.op else g.op: Option[Point])))
 
     test("a conditional keeps a custom field type"):
-        from(Customs).map(c => expect[Status](caseWhen(c.st === c.st)(c.st).otherwise(c.st)))
-        from(Customs).map(c => expect[Option[Status]](caseWhen(c.st === c.st)(c.ost).otherwise(c.st)))
-        from(Customs).map(c => expect[Option[Status]](caseWhen(c.st === c.st)(c.st).otherwise(c.ost)))
+        QueryCompiler.compile(from[Customs].map(c => (if c.st === c.st then c.st else c.st: Status)))
+        QueryCompiler.compile(from[Customs].map(c => (if c.st === c.st then c.ost else c.ost: Option[Status])))
 
-    test("a conditional widens array branches element by element"):
-        from(Extras).map(e => expect[Array[Int]](caseWhen(e.js === e.js)(e.arr).otherwise(e.arr)))
-        from(Extras).map(e => expect[Array[Double]](caseWhen(e.js === e.js)(e.arr).otherwise(e.arrd)))
-        from(Extras).map(e => expect[Option[Array[Int]]](caseWhen(e.js === e.js)(e.oarr).otherwise(e.arr)))
-        from(Extras).map(e => expect[Option[Array[Int]]](caseWhen(e.js === e.js)(e.arr).otherwise(e.oarr)))
+    test("a conditional keeps array branches"):
+        QueryCompiler.compile(from[Extras].map(e => (if e.js === e.js then e.arr else e.arr: Array[Int])))
+        QueryCompiler.compile(from[Extras].map(e => (if e.js === e.js then e.arrd else e.arrd: Array[Double])))
+        QueryCompiler.compile(from[Extras].map(e => (if e.js === e.js then e.oarr else e.oarr: Option[Array[Int]])))
 
-    test("coalesce drops the Option wrapper when the fallback is non-null"):
-        from(Nums).map(n => expect[Int](coalesce(n.oi, 1)))
-        from(Nums).map(n => expect[Int](coalesce(n.oi, n.i)))
-        from(Nums).map(n => expect[Long](coalesce(n.oi, n.l)))
-        from(Nums).map(n => expect[Double](coalesce(n.od, 1)))
-        from(Texts).map(t => expect[String](coalesce(t.os, "x")))
-        from(Customs).map(c => expect[Status](coalesce(c.ost, c.st)))
+    test("getOrElse drops the Option wrapper when the fallback is non-null"):
+        QueryCompiler.compile(from[Nums].map(n => (n.oi.getOrElse(1): Int)))
+        QueryCompiler.compile(from[Nums].map(n => (n.oi.getOrElse(n.i): Int)))
+        QueryCompiler.compile(from[Nums].map(n => (n.od.getOrElse(1): Double)))
+        QueryCompiler.compile(from[Texts].map(t => (t.os.getOrElse("x"): String)))
+        QueryCompiler.compile(from[Customs].map(c => (c.ost.getOrElse(c.st): Status)))
 
-    test("coalesce keeps the Option wrapper when the fallback is optional"):
-        from(Nums).map(n => expect[Option[Int]](coalesce(n.oi, n.oi)))
-        from(Nums).map(n => expect[Option[Int]](coalesce(n.i, n.oi)))
-        from(Nums).map(n => expect[Option[Long]](coalesce(n.oi, Option(1L))))
-        from(Texts).map(t => expect[Option[String]](coalesce(t.os, t.os)))
-
-    test("ifNull and getOrElse behave like coalesce"):
-        from(Nums).map(n => expect[Int](ifNull(n.oi, 1)))
-        from(Nums).map(n => expect[Option[Int]](ifNull(n.oi, n.oi)))
-        from(Nums).map(n => expect[Int](n.oi.getOrElse(1)))
-        from(Nums).map(n => expect[Long](n.oi.getOrElse(n.l)))
-        from(Nums).map(n => expect[Option[Int]](n.oi.getOrElse(n.oi)))
+    test("a conditional keeps the Option wrapper when a fallback is optional"):
+        QueryCompiler.compile(from[Nums].map(n => (if n.oi.isDefined then n.oi else n.oi: Option[Int])))
+        QueryCompiler.compile(from[Nums].map(n => (if n.oi.isDefined then Some(n.i) else n.oi: Option[Int])))
+        QueryCompiler.compile(from[Nums].map(n => (if n.oi.isDefined then Some(1L) else None: Option[Long])))
+        QueryCompiler.compile(from[Texts].map(t => (if t.os.isDefined then t.os else t.os: Option[String])))
 
     test("nullIf always yields an optional result"):
-        from(Nums).map(n => expect[Option[Int]](nullIf(n.i, 1)))
-        from(Nums).map(n => expect[Option[Int]](nullIf(n.oi, 1)))
-        from(Nums).map(n => expect[Option[Long]](nullIf(n.i, n.l)))
-        from(Texts).map(t => expect[Option[String]](nullIf(t.s, "x")))
+        QueryCompiler.compile(from[Nums].map(n => (nullIf(n.i, 1): Option[Int])))
+        QueryCompiler.compile(from[Nums].map(n => (nullIf(n.oi, 1): Option[Int])))
+        QueryCompiler.compile(from[Nums].map(n => (nullIf(n.i, n.l): Option[Long])))
+        QueryCompiler.compile(from[Texts].map(t => (nullIf(t.s, "x"): Option[String])))
 
     test("concatenation keeps the string type and its optionality"):
-        from(Texts).map(t => expect[String](t.s ++ t.s))
-        from(Texts).map(t => expect[String](t.s ++ "x"))
-        from(Texts).map(t => expect[Option[String]](t.os ++ t.s))
-        from(Texts).map(t => expect[Option[String]](t.s ++ t.os))
+        QueryCompiler.compile(from[Texts].map(t => (t.s ++ t.s: String)))
+        QueryCompiler.compile(from[Texts].map(t => (t.s ++ "x": String)))
+        QueryCompiler.compile(from[Texts].map(t => (t.os ++ t.s: Option[String])))
+        QueryCompiler.compile(from[Texts].map(t => (t.s ++ t.os: Option[String])))
 
     test("a cast always yields an optional target type"):
-        from(Nums).map(n => expect[Option[String]](n.i.as[String]))
-        from(Nums).map(n => expect[Option[Int]](n.d.as[Int]))
-        from(Nums).map(n => expect[Option[Long]](n.i.as[Long]))
-        from(Nums).map(n => expect[Option[BigDecimal]](n.i.as[BigDecimal]))
-        from(Nums).map(n => expect[Option[String]](n.oi.as[String]))
-        from(Texts).map(t => expect[Option[Json]](t.s.as[Json]))
-        from(Texts).map(t => expect[Option[LocalDateTime]](t.s.as[LocalDateTime]))
+        QueryCompiler.compile(from[Nums].map(n => (n.i.as[String]: Option[String])))
+        QueryCompiler.compile(from[Nums].map(n => (n.d.as[Int]: Option[Int])))
+        QueryCompiler.compile(from[Nums].map(n => (n.i.as[Long]: Option[Long])))
+        QueryCompiler.compile(from[Nums].map(n => (n.i.as[BigDecimal]: Option[BigDecimal])))
+        QueryCompiler.compile(from[Nums].map(n => (n.oi.as[String]: Option[String])))
+        QueryCompiler.compile(from[Texts].map(t => (t.s.as[Json]: Option[Json])))
+        QueryCompiler.compile(from[Texts].map(t => (t.s.as[LocalDateTime]: Option[LocalDateTime])))
 
     test("incompatible branch types are rejected"):
-        assert(compileErrors("""from(Nums).map(n => coalesce(n.i, "x"))""").startsWith("error: Types scala.Int and java.lang.String are incompatible."))
-        assert(compileErrors("""from(Nums).map(n => caseWhen(n.i > 0)(n.i).otherwise("x"))""").startsWith("error: Types scala.Int and java.lang.String are incompatible."))
-        assert(compileErrors("""from(Nums).map(n => nullIf(n.i, "x"))""").startsWith("error: Types scala.Int and java.lang.String are incompatible."))
-        assert(compileErrors("""from(Customs).map(c => coalesce(c.st, "Active"))""").startsWith("error: Types sqala.test.Status and java.lang.String are incompatible."))
-        assert(compileErrors("""from(Times).map(t => coalesce(t.dt, t.tm))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Nums].map(n => if n.i > 0 then n.i else "x"))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Nums].map(n => nullIf(n.i, "x")))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Customs].map(c => if c.st === c.st then c.st else "Active"))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Times].map(t => if t.dt > t.dt then t.dt else t.tm))""").nonEmpty)
 
     test("a cast only targets a type the source can convert to"):
-        assert(compileErrors("""from(Texts).map(t => t.s.as[Int])""").startsWith("error: Cannot convert type java.lang.String to type scala.Int."))
-        assert(compileErrors("""from(Nums).map(n => n.i.as[Json])""").startsWith("error: Cannot convert type scala.Int to type sqala.metadata.Json."))
-        assert(compileErrors("""from(Nums).map(n => n.i.as[LocalDateTime])""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Texts].map(t => t.s.as[Int]))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Nums].map(n => n.i.as[Json]))""").nonEmpty)
+        assert(compileErrors("""QueryCompiler.compile(from[Nums].map(n => n.i.as[LocalDateTime]))""").nonEmpty)

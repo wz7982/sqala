@@ -77,4 +77,4 @@ object CustomField:
      * Decoding an unknown database value throws `EnumDecodeException`.
      */
     inline def derived[T, R]: CustomField[T, R] =
-        ${ CustomFieldMacro.derive[T, R] }
+        ${ CustomFieldDerivation.derive[T, R] }

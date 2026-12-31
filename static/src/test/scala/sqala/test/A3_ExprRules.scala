@@ -1,6 +1,8 @@
 package sqala.test
 
+import sqala.static.compiler.*
 import sqala.static.dsl.*
+import sqala.static.dsl.given
 import sqala.test.StaticFixture.{lines, messages, sql}
 
 /**
@@ -11,7 +13,7 @@ import sqala.test.StaticFixture.{lines, messages, sql}
 class A3_ExprRules extends munit.FunSuite:
     test("a rows frame accepts every non-reversed bound pair"):
         assertEquals(
-            sql(from(User).map(u => (
+            sql(QueryCompiler.compile(from[User].map(u => (
                 a = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedPreceding, 1.preceding)),
                 b = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedPreceding, currentRow)),
                 c = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedPreceding, 1.following)),
@@ -22,7 +24,7 @@ class A3_ExprRules extends munit.FunSuite:
                 h = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, 1.following)),
                 i = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, unboundedFollowing)),
                 j = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(1.following, unboundedFollowing))
-            ))),
+            )))),
             lines(
                 "SELECT",
                 """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS "c1",""",
@@ -42,11 +44,11 @@ class A3_ExprRules extends munit.FunSuite:
 
     test("a rows frame accepts equal bound kinds"):
         assertEquals(
-            sql(from(User).map(u => (
+            sql(QueryCompiler.compile(from[User].map(u => (
                 a = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(2.preceding, 1.preceding)),
                 b = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, currentRow)),
                 c = count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(1.following, 2.following))
-            ))),
+            )))),
             lines(
                 "SELECT",
                 """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC ROWS BETWEEN 2 PRECEDING AND 1 PRECEDING) AS "c1",""",
@@ -59,59 +61,59 @@ class A3_ExprRules extends munit.FunSuite:
 
     test("a rows frame rejects illegal unbounded endpoints"):
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedPreceding, unboundedPreceding)))")),
-            List("A window frame cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedPreceding, unboundedPreceding))))")),
+            List("A frame cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedFollowing, unboundedFollowing)))")),
-            List("A window frame cannot start from unbounded following.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedFollowing, unboundedFollowing))))")),
+            List("A frame cannot start from `unboundedFollowing`.")
         )
 
     test("a rows frame rejects every reversed bound pair"):
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(1.preceding, unboundedPreceding)))")),
-            List("Frame starting from preceding row cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(1.preceding, unboundedPreceding))))")),
+            List("Frame starting from `preceding` cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, unboundedPreceding)))")),
-            List("Frame starting from current row cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, unboundedPreceding))))")),
+            List("Frame starting from `currentRow` cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, 1.preceding)))")),
-            List("Frame starting from current row cannot end at preceding row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, 1.preceding))))")),
+            List("Frame starting from `currentRow` cannot end at `preceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(1.following, unboundedPreceding)))")),
-            List("Frame starting from following row cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(1.following, unboundedPreceding))))")),
+            List("Frame starting from `following` cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(1.following, 2.preceding)))")),
-            List("Frame starting from following row cannot end at preceding row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(1.following, 2.preceding))))")),
+            List("Frame starting from `following` cannot end at `preceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(1.following, currentRow)))")),
-            List("Frame starting from following row cannot end at current row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(1.following, currentRow))))")),
+            List("Frame starting from `following` cannot end at `currentRow`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedFollowing, unboundedPreceding)))")),
-            List("Frame starting from unbounded following cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedFollowing, unboundedPreceding))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedFollowing, 1.preceding)))")),
-            List("Frame starting from unbounded following cannot end at preceding row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedFollowing, 1.preceding))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `preceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedFollowing, currentRow)))")),
-            List("Frame starting from unbounded following cannot end at current row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedFollowing, currentRow))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `currentRow`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedFollowing, 1.following)))")),
-            List("Frame starting from unbounded following cannot end at following row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(unboundedFollowing, 1.following))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `following`.")
         )
 
     test("a range frame accepts every non-reversed bound pair"):
         assertEquals(
-            sql(from(User).map(u => (
+            sql(QueryCompiler.compile(from[User].map(u => (
                 a = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedPreceding, 1.preceding)),
                 b = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedPreceding, currentRow)),
                 c = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedPreceding, 1.following)),
@@ -122,7 +124,7 @@ class A3_ExprRules extends munit.FunSuite:
                 h = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(currentRow, 1.following)),
                 i = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(currentRow, unboundedFollowing)),
                 j = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(1.following, unboundedFollowing))
-            ))),
+            )))),
             lines(
                 "SELECT",
                 """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC RANGE BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS "c1",""",
@@ -142,11 +144,11 @@ class A3_ExprRules extends munit.FunSuite:
 
     test("a range frame accepts equal bound kinds"):
         assertEquals(
-            sql(from(User).map(u => (
+            sql(QueryCompiler.compile(from[User].map(u => (
                 a = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(2.preceding, 1.preceding)),
                 b = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(currentRow, currentRow)),
                 c = count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(1.following, 2.following))
-            ))),
+            )))),
             lines(
                 "SELECT",
                 """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC RANGE BETWEEN 2 PRECEDING AND 1 PRECEDING) AS "c1",""",
@@ -159,59 +161,59 @@ class A3_ExprRules extends munit.FunSuite:
 
     test("a range frame rejects illegal unbounded endpoints"):
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedPreceding, unboundedPreceding)))")),
-            List("A window frame cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedPreceding, unboundedPreceding))))")),
+            List("A frame cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedFollowing, unboundedFollowing)))")),
-            List("A window frame cannot start from unbounded following.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedFollowing, unboundedFollowing))))")),
+            List("A frame cannot start from `unboundedFollowing`.")
         )
 
     test("a range frame rejects every reversed bound pair"):
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(1.preceding, unboundedPreceding)))")),
-            List("Frame starting from preceding row cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(1.preceding, unboundedPreceding))))")),
+            List("Frame starting from `preceding` cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(currentRow, unboundedPreceding)))")),
-            List("Frame starting from current row cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(currentRow, unboundedPreceding))))")),
+            List("Frame starting from `currentRow` cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(currentRow, 1.preceding)))")),
-            List("Frame starting from current row cannot end at preceding row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(currentRow, 1.preceding))))")),
+            List("Frame starting from `currentRow` cannot end at `preceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(1.following, unboundedPreceding)))")),
-            List("Frame starting from following row cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(1.following, unboundedPreceding))))")),
+            List("Frame starting from `following` cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(1.following, 2.preceding)))")),
-            List("Frame starting from following row cannot end at preceding row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(1.following, 2.preceding))))")),
+            List("Frame starting from `following` cannot end at `preceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(1.following, currentRow)))")),
-            List("Frame starting from following row cannot end at current row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(1.following, currentRow))))")),
+            List("Frame starting from `following` cannot end at `currentRow`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedFollowing, unboundedPreceding)))")),
-            List("Frame starting from unbounded following cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedFollowing, unboundedPreceding))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedFollowing, 1.preceding)))")),
-            List("Frame starting from unbounded following cannot end at preceding row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedFollowing, 1.preceding))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `preceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedFollowing, currentRow)))")),
-            List("Frame starting from unbounded following cannot end at current row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedFollowing, currentRow))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `currentRow`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedFollowing, 1.following)))")),
-            List("Frame starting from unbounded following cannot end at following row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(unboundedFollowing, 1.following))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `following`.")
         )
 
     test("a groups frame accepts every non-reversed bound pair"):
         assertEquals(
-            sql(from(User).map(u => (
+            sql(QueryCompiler.compile(from[User].map(u => (
                 a = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedPreceding, 1.preceding)),
                 b = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedPreceding, currentRow)),
                 c = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedPreceding, 1.following)),
@@ -222,7 +224,7 @@ class A3_ExprRules extends munit.FunSuite:
                 h = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(currentRow, 1.following)),
                 i = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(currentRow, unboundedFollowing)),
                 j = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(1.following, unboundedFollowing))
-            ))),
+            )))),
             lines(
                 "SELECT",
                 """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC GROUPS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS "c1",""",
@@ -242,11 +244,11 @@ class A3_ExprRules extends munit.FunSuite:
 
     test("a groups frame accepts equal bound kinds"):
         assertEquals(
-            sql(from(User).map(u => (
+            sql(QueryCompiler.compile(from[User].map(u => (
                 a = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(2.preceding, 1.preceding)),
                 b = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(currentRow, currentRow)),
                 c = count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(1.following, 2.following))
-            ))),
+            )))),
             lines(
                 "SELECT",
                 """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC GROUPS BETWEEN 2 PRECEDING AND 1 PRECEDING) AS "c1",""",
@@ -259,66 +261,66 @@ class A3_ExprRules extends munit.FunSuite:
 
     test("a groups frame rejects illegal unbounded endpoints"):
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedPreceding, unboundedPreceding)))")),
-            List("A window frame cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedPreceding, unboundedPreceding))))")),
+            List("A frame cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedFollowing, unboundedFollowing)))")),
-            List("A window frame cannot start from unbounded following.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedFollowing, unboundedFollowing))))")),
+            List("A frame cannot start from `unboundedFollowing`.")
         )
 
     test("a groups frame rejects every reversed bound pair"):
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(1.preceding, unboundedPreceding)))")),
-            List("Frame starting from preceding row cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(1.preceding, unboundedPreceding))))")),
+            List("Frame starting from `preceding` cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(currentRow, unboundedPreceding)))")),
-            List("Frame starting from current row cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(currentRow, unboundedPreceding))))")),
+            List("Frame starting from `currentRow` cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(currentRow, 1.preceding)))")),
-            List("Frame starting from current row cannot end at preceding row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(currentRow, 1.preceding))))")),
+            List("Frame starting from `currentRow` cannot end at `preceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(1.following, unboundedPreceding)))")),
-            List("Frame starting from following row cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(1.following, unboundedPreceding))))")),
+            List("Frame starting from `following` cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(1.following, 2.preceding)))")),
-            List("Frame starting from following row cannot end at preceding row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(1.following, 2.preceding))))")),
+            List("Frame starting from `following` cannot end at `preceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(1.following, currentRow)))")),
-            List("Frame starting from following row cannot end at current row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(1.following, currentRow))))")),
+            List("Frame starting from `following` cannot end at `currentRow`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedFollowing, unboundedPreceding)))")),
-            List("Frame starting from unbounded following cannot end at unbounded preceding.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedFollowing, unboundedPreceding))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `unboundedPreceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedFollowing, 1.preceding)))")),
-            List("Frame starting from unbounded following cannot end at preceding row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedFollowing, 1.preceding))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `preceding`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedFollowing, currentRow)))")),
-            List("Frame starting from unbounded following cannot end at current row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedFollowing, currentRow))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `currentRow`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedFollowing, 1.following)))")),
-            List("Frame starting from unbounded following cannot end at following row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(unboundedFollowing, 1.following))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `following`.")
         )
 
     test("a single-bound frame ends at the current row"):
         assertEquals(
-            sql(from(User).map(u => (
+            sql(QueryCompiler.compile(from[User].map(u => (
                 a = count().over(partitionBy(u.id).sortBy(u.id).rows(unboundedPreceding)),
                 b = count().over(partitionBy(u.id).sortBy(u.id).range(1.preceding)),
                 c = count().over(partitionBy(u.id).sortBy(u.id).groups(1L.preceding)),
                 d = count().over(partitionBy(u.id).sortBy(u.id).rows(currentRow)),
                 e = count().over(partitionBy(u.id).sortBy(u.id).range(currentRow)),
                 f = count().over(partitionBy(u.id).sortBy(u.id).groups(currentRow))
-            ))),
+            )))),
             lines(
                 "SELECT",
                 """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."id" ASC ROWS UNBOUNDED PRECEDING) AS "c1",""",
@@ -332,47 +334,47 @@ class A3_ExprRules extends munit.FunSuite:
             )
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rows(1.following)))")),
-            List("Frame starting from following row cannot end at current row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rows(1.following))))")),
+            List("Frame starting from `following` cannot end at `currentRow`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).range(1.following)))")),
-            List("Frame starting from following row cannot end at current row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).range(1.following))))")),
+            List("Frame starting from `following` cannot end at `currentRow`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groups(1.following)))")),
-            List("Frame starting from following row cannot end at current row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groups(1.following))))")),
+            List("Frame starting from `following` cannot end at `currentRow`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rows(unboundedFollowing)))")),
-            List("Frame starting from unbounded following cannot end at current row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rows(unboundedFollowing))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `currentRow`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).range(unboundedFollowing)))")),
-            List("Frame starting from unbounded following cannot end at current row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).range(unboundedFollowing))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `currentRow`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groups(unboundedFollowing)))")),
-            List("Frame starting from unbounded following cannot end at current row.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groups(unboundedFollowing))))")),
+            List("Frame starting from `unboundedFollowing` cannot end at `currentRow`.")
         )
 
     test("a rows or groups frame bound must be an integer"):
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(1.0.preceding, currentRow)))")),
-            List("Window frame type is incompatible with the ordering expression.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(1.0.preceding, currentRow))))")),
+            List("Frame bound type is incompatible with the `sortBy` expression.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, \"x\".following)))")),
-            List("Window frame type is incompatible with the ordering expression.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, \"x\".following))))")),
+            List("Frame bound type is incompatible with the `sortBy` expression.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(1.day.preceding, currentRow)))")),
-            List("Window frame type is incompatible with the ordering expression.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).groupsBetween(1.day.preceding, currentRow))))")),
+            List("Frame bound type is incompatible with the `sortBy` expression.")
         )
 
     test("a range frame bound must match the ordering expression type"):
         assertEquals(
-            sql(from(Wide).map(w => count().over(partitionBy(w.id).sortBy(w.birth).rangeBetween(1.day.preceding, currentRow)))),
+            sql(QueryCompiler.compile(from[Wide].map(w => count().over(partitionBy(w.id).sortBy(w.birth).rangeBetween(1.day.preceding, currentRow))))),
             lines(
                 "SELECT",
                 """    COUNT(*) OVER (PARTITION BY "t1"."id" ORDER BY "t1"."birth" ASC RANGE BETWEEN INTERVAL '1' DAY PRECEDING AND CURRENT ROW) AS "c1"""",
@@ -381,39 +383,39 @@ class A3_ExprRules extends munit.FunSuite:
             )
         )
         assertEquals(
-            messages(compileErrors("from(Wide).map(w => count().over(partitionBy(w.id).sortBy(w.birth).rangeBetween(1.preceding, currentRow)))")),
-            List("Window frame type is incompatible with the ordering expression.")
+            messages(compileErrors("QueryCompiler.compile(from[Wide].map(w => count().over(partitionBy(w.id).sortBy(w.birth).rangeBetween(1.preceding, currentRow))))")),
+            List("Frame bound type is incompatible with the `sortBy` expression.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(1.day.preceding, currentRow)))")),
-            List("Window frame type is incompatible with the ordering expression.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rangeBetween(1.day.preceding, currentRow))))")),
+            List("Frame bound type is incompatible with the `sortBy` expression.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.name).rangeBetween(1.preceding, currentRow)))")),
-            List("Window frame type is incompatible with the ordering expression.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.name).rangeBetween(1.preceding, currentRow))))")),
+            List("Frame bound type is incompatible with the `sortBy` expression.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.name).rowsBetween(1.preceding, currentRow)))")),
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.name).rowsBetween(1.preceding, currentRow))))")),
             List()
         )
 
     test("a frame bound must not contain variables"):
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(u.id.preceding, currentRow)))")),
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(u.id.preceding, currentRow))))")),
             List("Argument must not contain variables.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, count().following)))")),
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, count().following))))")),
             List("Argument must not contain variables.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, count().over().following)))")),
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over(partitionBy(u.id).sortBy(u.id).rowsBetween(currentRow, count().over().following))))")),
             List("Argument must not contain variables.")
         )
 
     test("filter is only available on aggregate functions"):
         assertEquals(
-            sql(from(User).map(u => (a = count().filter(u.age > 18), b = sum(u.age).filter(u.age > 18).filter(u.id > 0)))),
+            sql(QueryCompiler.compile(from[User].map(u => (a = count().filter(u.age > 18), b = sum(u.age).filter(u.age > 18).filter(u.id > 0))))),
             lines(
                 "SELECT",
                 """    COUNT(*) FILTER (WHERE "t1"."age" > 18) AS "c1",""",
@@ -423,56 +425,56 @@ class A3_ExprRules extends munit.FunSuite:
             )
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => u.id.filter(u.age > 18))")),
-            List("Filter specified, but this expression is not an aggregate function.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => u.id.filter(u.age > 18)))")),
+            List("`filter` specified, but this expression is not an aggregate function.")
         )
         assertEquals(
-            messages(compileErrors("from(User).map(u => count().over().filter(u.age > 18))")),
-            List("Filter specified, but this expression is not an aggregate function.")
+            messages(compileErrors("QueryCompiler.compile(from[User].map(u => count().over().filter(u.age > 18)))")),
+            List("`filter` specified, but this expression is not an aggregate function.")
         )
-        assert(compileErrors("from(User).map(u => count().filter(u.age))").startsWith("error: The arguments type should be boolean, but got scala.Int."))
+        assert(compileErrors("QueryCompiler.compile(from[User].map(u => count().filter(u.age)))").contains("Type Int cannot be converted to SQL boolean"))
 
     test("grouping requires a grouping expression of the same level"):
-        assertEquals(compileErrors("from(User).groupBy(u => (id = u.id)).map((g, u) => grouping(g.id))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].groupBy(u => (id = u.id)).map(u => grouping((u.id))))"), "")
         assertEquals(
-            messages(compileErrors("from(User).groupBy(u => (id = u.id)).map((g, u) => grouping(u.name))")),
-            List("Arguments must be grouping expressions of the associated query level.")
+            messages(compileErrors("QueryCompiler.compile(from[User].groupBy(u => (id = u.id)).map(u => grouping(u.name)))")),
+            List("Arguments to `grouping` must be grouping expressions of the associated query level.")
         )
-        assertEquals(compileErrors("from(User).groupBySets(u => (id = u.id, age = u.age))(g => cube(g.id, g.age)).map((g, u) => count())"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].groupBySets(u => cube((u.id), (u.age))).map(u => count()))"), "")
         assertEquals(
-            messages(compileErrors("from(User).groupBySets(u => (id = u.id, age = u.age))(g => rollup(g.id, 1)).map((g, u) => count())")),
-            List("Arguments must be grouping expressions of the associated query level.")
+            messages(compileErrors("QueryCompiler.compile(from[User].groupBySets(u => rollup((u.id), 1)).map(u => count()))")),
+            List("Scalar values are not allowed in `groupBySets`.")
         )
 
     test("scalar values are not allowed in sortBy or groupBy"):
         assertEquals(
-            messages(compileErrors("from(User).sortBy(u => 1)")),
-            List("Scalar value are not allowed in sortBy.")
+            messages(compileErrors("QueryCompiler.compile(from[User].sortBy(u => 1))")),
+            List("Scalar values are not allowed in `sortBy`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).groupBy(u => 1)")),
-            List("Scalar value are not allowed in groupBy.")
+            messages(compileErrors("QueryCompiler.compile(from[User].groupBy(u => 1).map(u => count()))")),
+            List("Scalar values are not allowed in `groupBy`.")
         )
-        assertEquals(compileErrors("from(User).sortBy(u => u.id)"), "")
-        assertEquals(compileErrors("from(User).groupBy(u => u.id).map((g, _) => (g, count()))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].sortBy(u => u.id))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].groupBy(u => u.id).map(u => ((u.id), count())))"), "")
 
     test("sortBy after mapDistinct must reference a projected expression"):
-        assertEquals(compileErrors("from(User).mapDistinct(u => (id = u.id)).sortBy(s => s.id)"), "")
-        assertEquals(compileErrors("from(User).mapDistinct(u => (id = u.id)).sortBy(s => s.id.desc)"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].mapDistinct(u => (id = u.id)).sortBy(s => s.id))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].mapDistinct(u => (id = u.id)).sortBy(s => s.id.desc))"), "")
         assertEquals(
-            messages(compileErrors("from(User).mapDistinct(u => (id = u.id)).sortBy(s => s.id + 1)")),
-            List("For mapDistinct, sortBy expressions must appear in map.")
+            messages(compileErrors("QueryCompiler.compile(from[User].mapDistinct(u => (id = u.id)).sortBy(s => s.id + 1))")),
+            List("For `mapDistinct`, `sortBy` expressions must appear in `map`.")
         )
         assertEquals(
-            messages(compileErrors("from(User).mapDistinct(u => (id = u.id)).sortBy(s => 1)")),
-            List("For mapDistinct, sortBy expressions must appear in map.")
+            messages(compileErrors("QueryCompiler.compile(from[User].mapDistinct(u => (id = u.id)).sortBy(s => 1))")),
+            List("For `mapDistinct`, `sortBy` expressions must appear in `map`.")
         )
         assertEquals(
-            compileErrors("from(User).mapDistinct(u => u.id).sortBy(s => s)"),
+            compileErrors("QueryCompiler.compile(from[User].mapDistinct(u => u.id).sortBy(s => s))"),
             ""
         )
 
     test("take zero or one yields a single-row subquery"):
-        assertEquals(compileErrors("from(User).map(u => from(Post).map(p => p.id).take(0))"), "")
-        assertEquals(compileErrors("from(User).map(u => from(Post).map(p => p.id).take(1))"), "")
-        assert(compileErrors("from(User).map(u => from(Post).map(p => p.id).take(2))").startsWith("error: More than one row returned by a subquery used as an expression."))
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].map(u => from[Post].map(p => p.id).take(0).asExpr))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].map(u => from[Post].map(p => p.id).take(1).asExpr))"), "")
+        assert(compileErrors("QueryCompiler.compile(from[User].map(u => from[Post].map(p => p.id).take(2).asExpr))").contains("More than one row returned by a subquery used as an expression"))

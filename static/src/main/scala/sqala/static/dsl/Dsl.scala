@@ -1,49 +1,140 @@
 package sqala.static.dsl
 
-import sqala.ast.expr.*
-import sqala.ast.table.*
-import sqala.ast.token.SqlUnsafeCustomToken
-import sqala.ir.*
-import sqala.metadata.*
-import sqala.static.dsl.statement.dml.*
+import sqala.metadata.{AsSqlExpr, Interval, SqlBoolean}
+import sqala.static.dsl.statement.dml.{Delete, Insert, Update, UpdatePair}
 import sqala.static.dsl.statement.query.*
-import sqala.static.dsl.table.*
-import sqala.util.NonEmptyList
+import sqala.static.dsl.table.{AsTable, Nullable, Table, WithItem}
 
-import scala.annotation.targetName
-import scala.compiletime.ops.int.+
+import scala.annotation.compileTimeOnly
+import scala.util.NotGiven
+
+/**
+ * Starts a `SELECT` query from an entity type.
+ *
+ * {{{
+ * from[User].filter(u => u.id == 1).map(u => u.name)
+ * }}}
+ */
+@compileTimeOnly("Method `from` can only be used at compile time.")
+def from[T](using NotGiven[T <:< Tuple]): TableQuery[T] =
+    throw new CompileTimeOnlyError("from")
+
+/**
+ * Starts a `SELECT` query from a table source.
+ *
+ * {{{
+ * from(tableRef[User]).map(u => u.name)
+ * }}}
+ */
+@compileTimeOnly("Method `from` can only be used at compile time.")
+def from[T](source: T)(using table: AsTable[T]): TableQuery[table.R] =
+    throw new CompileTimeOnlyError("from")
+
+/**
+ * References an entity table as a table source.
+ *
+ * {{{
+ * from(tableRef[User]).filter(u => u.id == 1)
+ * }}}
+ */
+@compileTimeOnly("Method `tableRef` can only be used at compile time.")
+def tableRef[T](using NotGiven[T <:< Tuple]): Table[T] =
+    throw new CompileTimeOnlyError("tableRef")
 
 /**
  * Starts an `INSERT` statement builder.
  *
  * {{{
- * insert[User](u => (u.id, u.name)).values(List((1, "Alice"), (2, "Bob")))
+ * insert[User](u => (u.id, u.name)).values(Seq((1, "Alice")))
  * }}}
  */
-inline def insert[T <: Product]: Insert[T, InsertTable] =
-    Insert.apply[T]
+@compileTimeOnly("Method `insert` can only be used at compile time.")
+def insert[T <: Product]: Insert[T] =
+    throw new CompileTimeOnlyError("insert")
 
 /**
  * Starts an `UPDATE` statement builder.
  *
  * {{{
- * update[User].set(u => u.name := "Alice").where(_.id == 1)
+ * update[User].set(u => u.name := "Alice").where(u => u.id == 1)
  * }}}
  */
-inline def update[T <: Product]: Update[T, UpdateTable] =
-    Update.apply[T]
+@compileTimeOnly("Method `update` can only be used at compile time.")
+def update[T <: Product]: Update[T] =
+    throw new CompileTimeOnlyError("update")
 
 /**
  * Starts a `DELETE` statement builder.
  *
  * {{{
- * delete[User].where(_.id == 1)
+ * delete[User].where(u => u.id == 1)
  * }}}
  */
-inline def delete[T <: Product]: Delete[T] =
-    Delete.apply[T]
+@compileTimeOnly("Method `delete` can only be used at compile time.")
+def delete[T <: Product]: Delete[T] =
+    throw new CompileTimeOnlyError("delete")
 
-extension [T](expr: ColumnExpr[T, 1])(using uc: UpdateSetContext)
+/**
+ * Starts a non-recursive `WITH` query builder from the first query.
+ *
+ * {{{
+ * withQuery(from[User]).query(q => from(q).map(r => r.name))
+ * }}}
+ */
+@compileTimeOnly("Method `withQuery` can only be used at compile time.")
+def withQuery[T](query: Query[T])(using NotGiven[T <:< Tuple]): WithBuilder[WithItem[T]] =
+    throw new CompileTimeOnlyError("withQuery")
+
+/**
+ * Allows equality comparison for types accepted by [[CanCompare]].
+ *
+ * {{{
+ * Option(1) == 1
+ * }}}
+ */
+@compileTimeOnly("`CanEqual` from sqala can only be used inside a static query at compile time.")
+given canEqual[A, B](using CanCompare[A, B]): CanEqual[A, B] =
+    CanEqual.derived
+
+extension [T](x: Option[T])
+    /**
+     * Lifts the nullable side of an outer join into a selectable view whose
+     * field access produces optional values and flattens nested `Option`
+     * fields.
+     *
+     * {{{
+     * from[User]
+     *     .leftJoin[Post].on((u, p) => u.id == p.?.userId)
+     *     .map((u, p) => (u.name, p.?.title))
+     * }}}
+     */
+    @compileTimeOnly("Method `?` can only be used at compile time.")
+    def ? : Nullable[T] =
+        throw new CompileTimeOnlyError("?")
+
+extension [A](value: A)(using AsSqlExpr[A])
+    /**
+     * Casts the value to a target type.
+     *
+     * {{{
+     * from[User].map(u => u.id.as[String])
+     * }}}
+     */
+    @compileTimeOnly("Method `as` can only be used at compile time.")
+    def as[R](using Cast[A, R]): Option[R] =
+        throw new CompileTimeOnlyError("as")
+
+    /**
+     * Lifts the value as an inlined SQL expression.
+     *
+     * {{{
+     * from[User].groupBy(u => (u.age + 1).asInlinedExpr).map(u => (u.age + 1).asInlinedExpr)
+     * }}}
+     */
+    @compileTimeOnly("Method `asInlinedExpr` can only be used at compile time.")
+    def asInlinedExpr: A =
+        throw new CompileTimeOnlyError("asInlinedExpr")
+
     /**
      * Assigns a value to a column in an `UPDATE` statement.
      *
@@ -51,915 +142,377 @@ extension [T](expr: ColumnExpr[T, 1])(using uc: UpdateSetContext)
      * update[User].set(u => u.name := "Alice")
      * }}}
      */
-    @targetName("to")
-    def :=[R](updateExpr: R)(using
-        a: AsExpr[R, 1],
-        c: CanCompare[T, a.R],
-        kt: KindToTuple[a.K]
-    ): UpdatePair[kt.R] =
-        UpdatePair(expr.expr.name, a.asExpr(updateExpr).expr)
+    @compileTimeOnly("Method `:=` can only be used at compile time.")
+    def :=(that: A): UpdatePair =
+        throw new CompileTimeOnlyError(":=")
+
+    /**
+     * Adds a `FILTER (WHERE ...)` clause to an aggregate function.
+     *
+     * {{{
+     * from[Post].map(p => sum(p.likeCount).filter(p.viewCount > 0))
+     * }}}
+     */
+    @compileTimeOnly("Method `filter` can only be used at compile time.")
+    def filter[F](condition: F)(using SqlBoolean[F]): A =
+        throw new CompileTimeOnlyError("filter")
 
 /**
- * Starts a `SELECT` query from one or more table sources.
- * Supports entity companion objects, joins, subqueries, and more.
+ * Partitions rows for a window function.
  *
  * {{{
- * // Single table
- * from(User).filter(u => u.id === 1)
- *
- * // Join table
- * from(Channel.join(Post).on((c, p) => c.id === p.channelId))
- *
- * // Subquery (must project to a named tuple via `map`) table
- * from(from(User).map(u => (name = u.name)))
- *
- * // Multi-table tuple
- * from(Channel, Post)
- *     .filter((c, p) => c.id === p.channelId)
+ * from[Post].map(p => rowNumber().over(partitionBy(p.channelId).sortBy(p.viewCount.desc)))
  * }}}
  */
-def from[T, CL <: Int](using qc: QueryContext[CL] = QueryContext[0]())(
-    tables: QueryContext[CL + 1] ?=> T
-)(using
-    at: AsTable[T, CL + 1],
-    am: AsMap[at.R, CL + 1]
-): TableQuery[at.R, at.OKS, CL + 1] =
-    given QueryContext[CL + 1] = QueryContext()
-    val (params, fromTable) = at.asTable(tables)
-    val selectItems = am.asSelectItems(params, 1)
-    val tree: IrQuery.Select = IrQuery.Select(
-        None,
-        selectItems,
-        Some(fromTable),
-        None,
-        None,
-        None,
-        Nil,
-        None,
-        None
-    )
-    TableQuery(params, tree)
+@compileTimeOnly("Method `partitionBy` can only be used at compile time.")
+def partitionBy[T](value: T): OverSpec[Nothing] =
+    throw new CompileTimeOnlyError("partitionBy")
 
-extension [A, CL <: Int](a: A)(using qc: QueryContext[CL], ta: AsTable[A, CL])
+/**
+ * Sorts rows for a window function.
+ *
+ * {{{
+ * from[Post].map(p => rank().over(partitionBy(p.channelId).sortBy(p.viewCount.desc)))
+ * }}}
+ */
+@compileTimeOnly("Method `sortBy` can only be used at compile time.")
+def sortBy[T](value: T): OverSpec[T] =
+    throw new CompileTimeOnlyError("sortBy")
+
+/**
+ * References `UNBOUNDED PRECEDING` in a window frame.
+ *
+ * {{{
+ * from[Post].map(p => sum(p.likeCount).over(partitionBy(p.channelId).sortBy(p.id).rowsBetween(unboundedPreceding, currentRow)))
+ * }}}
+ */
+@compileTimeOnly("Method `unboundedPreceding` can only be used at compile time.")
+def unboundedPreceding: FrameBound[Nothing] =
+    throw new CompileTimeOnlyError("unboundedPreceding")
+
+/**
+ * References `CURRENT ROW` in a window frame.
+ *
+ * {{{
+ * from[Post].map(p => sum(p.likeCount).over(partitionBy(p.channelId).sortBy(p.id).rowsBetween(unboundedPreceding, currentRow)))
+ * }}}
+ */
+@compileTimeOnly("Method `currentRow` can only be used at compile time.")
+def currentRow: FrameBound[Nothing] =
+    throw new CompileTimeOnlyError("currentRow")
+
+/**
+ * References `UNBOUNDED FOLLOWING` in a window frame.
+ *
+ * {{{
+ * from[Post].map(p => sum(p.likeCount).over(partitionBy(p.channelId).sortBy(p.id).rowsBetween(currentRow, unboundedFollowing)))
+ * }}}
+ */
+@compileTimeOnly("Method `unboundedFollowing` can only be used at compile time.")
+def unboundedFollowing: FrameBound[Nothing] =
+    throw new CompileTimeOnlyError("unboundedFollowing")
+
+extension [T](value: T)
     /**
-     * Inner join. Must be followed by `on`.
+     * References `n PRECEDING` in a window frame.
      *
      * {{{
-     * from(Channel.join(Post).on((c, p) => c.id === p.channelId))
+     * from[Post].map(p => sum(p.likeCount).over(partitionBy(p.channelId).sortBy(p.id).rangeBetween(1.preceding, currentRow)))
      * }}}
      */
-    def join[B](b: B)(using
-        tb: AsTable[B, CL],
-        j: Join[ta.R, tb.R],
-        c: CombineKindTuple[ta.OKS, tb.OKS]
-    ): JoinPart[j.R, c.R, CL] =
-        val (leftTable, leftIrTable) = ta.asTable(a)
-        val (rightTable, rightIrTable) = tb.asTable(b)
-        val params = j.join(leftTable, rightTable)
-        JoinPart(params, IrTable.Join(leftIrTable, SqlJoinType.Inner, rightIrTable, None))
+    @compileTimeOnly("Method `preceding` can only be used at compile time.")
+    def preceding: FrameBound[T] =
+        throw new CompileTimeOnlyError("preceding")
 
     /**
-     * Lateral inner join. Must be followed by `on`. The lateral
-     * table source can reference columns from the left table.
+     * References `n FOLLOWING` in a window frame.
      *
      * {{{
-     * from(
-     *     Channel.joinLateral(c =>
-     *         from(Post)
-     *             .filter(p => c.id === p.channelId)
-     *             .map(p => (id = p.id, channelId = p.channelId, title = p.title))
-     *             .sortBy(p => p.likeCount.desc)
-     *             .take(2)
-     *     ).on((c, p) => c.id === p.channelId)
-     * )
+     * from[Post].map(p => sum(p.likeCount).over(partitionBy(p.channelId).sortBy(p.id).rangeBetween(currentRow, 1.following)))
      * }}}
      */
-    def joinLateral[B](f: QueryContext[CL + 1] ?=> ta.R => B)(using
-        tb: AsLateralTable[B, CL + 1],
-        j: Join[ta.R, tb.R],
-        c: CombineKindTuple[ta.OKS, tb.OKS]
-    ): JoinPart[j.R, c.R, CL] =
-        given QueryContext[CL + 1] = QueryContext()
-        val (leftTable, leftIrTable) = ta.asTable(a)
-        val (rightTable, rightIrTable) = tb.asTable(f(leftTable))
-        val params = j.join(leftTable, rightTable)
-        JoinPart(params, IrTable.Join(leftIrTable, SqlJoinType.Inner, rightIrTable, None))
+    @compileTimeOnly("Method `following` can only be used at compile time.")
+    def following: FrameBound[T] =
+        throw new CompileTimeOnlyError("following")
 
     /**
-     * Cross join. No `on` condition needed.
+     * Applies an empty window specification.
      *
      * {{{
-     * from(Channel.crossJoin(Post)).filter((c, p) => c.id === p.channelId)
+     * from[Post].map(p => count().over())
      * }}}
      */
-    def crossJoin[B](b: B)(using
-        tb: AsTable[B, CL],
-        j: Join[ta.R, tb.R],
-        c: CombineKindTuple[ta.OKS, tb.OKS]
-    ): FromJoin[j.R, c.R, CL] =
-        val (leftTable, leftIrTable) = ta.asTable(a)
-        val (rightTable, rightIrTable) = tb.asTable(b)
-        val params = j.join(leftTable, rightTable)
-        FromJoin(params, IrTable.Join(leftIrTable, SqlJoinType.Cross, rightIrTable, None))
+    @compileTimeOnly("Method `over` can only be used at compile time.")
+    def over(): T =
+        throw new CompileTimeOnlyError("over")
 
     /**
-     * Lateral cross join. The lateral table source can reference
-     * columns from the left table.
+     * Applies a window specification.
      *
      * {{{
-     * from(
-     *     Channel.crossJoinLateral(c =>
-     *         from(Post)
-     *             .filter(p => c.id === p.channelId)
-     *             .map(p => (id = p.id, channelId = p.channelId, title = p.title))
-     *             .sortBy(p => p.likeCount.desc)
-     *             .take(2)
-     *     )
-     * ).filter((c, p) => c.id === p.channelId)
+     * from[Post].map(p => count().over(partitionBy(p.channelId)))
      * }}}
      */
-    def crossJoinLateral[B](f: QueryContext[CL + 1] ?=> ta.R => B)(using
-        tb: AsLateralTable[B, CL + 1],
-        j: Join[ta.R, tb.R],
-        c: CombineKindTuple[ta.OKS, tb.OKS]
-    ): FromJoin[j.R, c.R, CL] =
-        given QueryContext[CL + 1] = QueryContext()
-        val (leftTable, leftIrTable) = ta.asTable(a)
-        val (rightTable, rightIrTable) = tb.asTable(f(leftTable))
-        val params = j.join(leftTable, rightTable)
-        FromJoin(params, IrTable.Join(leftIrTable, SqlJoinType.Cross, rightIrTable, None))
+    @compileTimeOnly("Method `over` can only be used at compile time.")
+    def over(spec: OverSpec[?]): T =
+        throw new CompileTimeOnlyError("over")
 
-    /**
-     * Left outer join. Must be followed by `on`. The right side
-     * columns are wrapped with `Option`.
-     *
-     * {{{
-     * from(Channel.leftJoin(Post).on((c, p) => c.id === p.channelId))
-     * }}}
-     */
-    def leftJoin[B](b: B)(using
-        tb: AsTable[B, CL],
-        j: LeftJoin[ta.R, tb.R],
-        c: CombineKindTuple[ta.OKS, tb.OKS]
-    ): JoinPart[j.R, c.R, CL] =
-        val (leftTable, leftIrTable) = ta.asTable(a)
-        val (rightTable, rightIrTable) = tb.asTable(b)
-        val params = j.join(leftTable, rightTable)
-        JoinPart(params, IrTable.Join(leftIrTable, SqlJoinType.Left, rightIrTable, None))
+/**
+ * Returns whether an expression belongs to the current grouping set.
+ *
+ * {{{
+ * from[User].groupBySets(u => cube(u.id)).map(u => (u.?.id, grouping(u.id)))
+ * }}}
+ */
+@compileTimeOnly("Method `grouping` can only be used at compile time.")
+def grouping[T](value: T): Int =
+    throw new CompileTimeOnlyError("grouping")
 
-    /**
-     * Lateral left outer join. Must be followed by `on`. The
-     * lateral table source can reference columns from the left
-     * table.
-     *
-     * {{{
-     * from(
-     *     Channel.leftJoinLateral(c =>
-     *         from(Post)
-     *             .filter(p => c.id === p.channelId)
-     *             .map(p => (id = p.id, channelId = p.channelId, title = p.title))
-     *             .sortBy(p => p.likeCount.desc)
-     *             .take(2)
-     *     ).on((c, p) => c.id === p.channelId)
-     * )
-     * }}}
-     */
-    def leftJoinLateral[B](f: QueryContext[CL + 1] ?=> ta.R => B)(using
-        tb: AsLateralTable[B, CL + 1],
-        j: LeftJoin[ta.R, tb.R],
-        c: CombineKindTuple[ta.OKS, tb.OKS]
-    ): JoinPart[j.R, c.R, CL] =
-        given QueryContext[CL + 1] = QueryContext()
-        val (leftTable, leftIrTable) = ta.asTable(a)
-        val (rightTable, rightIrTable) = tb.asTable(f(leftTable))
-        val params = j.join(leftTable, rightTable)
-        JoinPart(params, IrTable.Join(leftIrTable, SqlJoinType.Left, rightIrTable, None))
+/**
+ * Creates a `CUBE` grouping specification.
+ *
+ * {{{
+ * from[User].groupBySets(u => cube(u.id, u.name)).map(_ => count())
+ * }}}
+ */
+@compileTimeOnly("Method `cube` can only be used at compile time.")
+def cube[T](value: T): Cube =
+    throw new CompileTimeOnlyError("cube")
 
-    /**
-     * Right outer join. Must be followed by `on`. The left side
-     * columns are wrapped with `Option`.
-     *
-     * {{{
-     * from(Channel.rightJoin(Post).on((c, p) => c.id === p.channelId))
-     * }}}
-     */
-    def rightJoin[B](b: B)(using
-        tb: AsTable[B, CL],
-        j: RightJoin[ta.R, tb.R],
-        c: CombineKindTuple[ta.OKS, tb.OKS]
-    ): JoinPart[j.R, c.R, CL] =
-        val (leftTable, leftIrTable) = ta.asTable(a)
-        val (rightTable, rightIrTable) = tb.asTable(b)
-        val params = j.join(leftTable, rightTable)
-        JoinPart(params, IrTable.Join(leftIrTable, SqlJoinType.Right, rightIrTable, None))
+/**
+ * Creates a `ROLLUP` grouping specification.
+ *
+ * {{{
+ * from[User].groupBySets(u => rollup(u.id, u.name)).map(_ => count())
+ * }}}
+ */
+@compileTimeOnly("Method `rollup` can only be used at compile time.")
+def rollup[T](value: T): Rollup =
+    throw new CompileTimeOnlyError("rollup")
 
-    /**
-     * Full outer join. Must be followed by `on`. Both sides are
-     * wrapped with `Option`.
-     *
-     * {{{
-     * from(Channel.fullJoin(Post).on((c, p) => c.id === p.channelId))
-     * }}}
-     */
-    def fullJoin[B](b: B)(using
-        tb: AsTable[B, CL],
-        j: FullJoin[ta.R, tb.R],
-        c: CombineKindTuple[ta.OKS, tb.OKS]
-    ): JoinPart[j.R, c.R, CL] =
-        val (leftTable, leftIrTable) = ta.asTable(a)
-        val (rightTable, rightIrTable) = tb.asTable(b)
-        val params = j.join(leftTable, rightTable)
-        JoinPart(params, IrTable.Join(leftIrTable, SqlJoinType.Full, rightIrTable, None))
+/**
+ * Creates a `GROUPING SETS` grouping specification.
+ *
+ * {{{
+ * from[User].groupBySets(u => groupingSets((), u.id)).map(u => count())
+ * }}}
+ */
+@compileTimeOnly("Method `groupingSets` can only be used at compile time.")
+def groupingSets[T](value: T): GroupingSets =
+    throw new CompileTimeOnlyError("groupingSets")
 
-extension [T, CL <: Int](x: T)(using qc: QueryContext[CL], a: AsExpr[T, CL])
+extension (value: Int)
     /**
-     * Explicitly lifts a value, expression, or subquery to an
-     * expression. Values are normally lifted automatically, but this
-     * can be useful in custom function or operator contexts.
+     * Creates an interval of years.
      *
      * {{{
-     * from(Post).map(p => p.likeCount + 1.asExpr)
+     * from[Event].map(e => e.start + 1.year)
      * }}}
      */
-    def asExpr: Expr[a.R, a.K] =
-        a.asExpr(x)
-
-    /**
-     * Casts an expression to a target type. Maps to
-     * `CAST(expr AS type)`.
-     *
-     * {{{
-     * from(Post).map(p => p.id.as[String])
-     * }}}
-     */
-    def as[R](using c: Cast[a.R, R], kt: KindToTuple[a.K]): Expr[Option[R], Composite[kt.R]] =
-        Expr(IrExpr.Cast(a.asExpr(x).expr, c.castType))
-
-extension [T, CL <: Int](x: T)(using qc: QueryContext[CL], a: AsSqlExpr[T])
-    /**
-     * Lifts a value directly to an inline literal expression.
-     *
-     * The value is rendered as an inline literal in the generated SQL,
-     * rather than being parameterized.
-     *
-     * {{{
-     * from(User).filter(u => u.id === 1.asInlinedExpr)
-     * }}}
-     */
-    def asInlinedExpr: Expr[T, Value] =
-        Expr(IrExpr.Native(a.asSqlExpr(x, true)))
-
-extension [CL <: Int](n: Int)(using QueryContext[CL])
-    /**
-     * Creates an interval of years. Maps to `INTERVAL 'n' YEAR`.
-     *
-     * {{{
-     * from(Post).map(p => p.createTime + 1.year)
-     * }}}
-     */
+    @compileTimeOnly("Method `year` can only be used at compile time.")
     def year: Interval =
-        Interval(n.toString, SqlTimeUnit.Year)
+        throw new CompileTimeOnlyError("year")
 
     /**
-     * Creates an interval of months. Maps to `INTERVAL 'n' MONTH`.
+     * Creates an interval of months.
      *
      * {{{
-     * from(Post).map(p => p.createTime + 2.month)
+     * from[Event].map(e => e.start + 1.month)
      * }}}
      */
+    @compileTimeOnly("Method `month` can only be used at compile time.")
     def month: Interval =
-        Interval(n.toString, SqlTimeUnit.Month)
+        throw new CompileTimeOnlyError("month")
 
     /**
-     * Creates an interval of days. Maps to `INTERVAL 'n' DAY`.
+     * Creates an interval of days.
      *
      * {{{
-     * from(Post).map(p => p.createTime + 3.day)
+     * from[Event].map(e => e.start + 1.day)
      * }}}
      */
+    @compileTimeOnly("Method `day` can only be used at compile time.")
     def day: Interval =
-        Interval(n.toString, SqlTimeUnit.Day)
+        throw new CompileTimeOnlyError("day")
 
     /**
-     * Creates an interval of hours. Maps to `INTERVAL 'n' HOUR`.
+     * Creates an interval of hours.
      *
      * {{{
-     * from(Post).map(p => p.createTime + 4.hour)
+     * from[Event].map(e => e.start + 1.hour)
      * }}}
      */
+    @compileTimeOnly("Method `hour` can only be used at compile time.")
     def hour: Interval =
-        Interval(n.toString, SqlTimeUnit.Hour)
+        throw new CompileTimeOnlyError("hour")
 
     /**
-     * Creates an interval of minutes. Maps to `INTERVAL 'n' MINUTE`.
+     * Creates an interval of minutes.
      *
      * {{{
-     * from(Post).map(p => p.createTime + 5.minute)
+     * from[Event].map(e => e.start + 1.minute)
      * }}}
      */
+    @compileTimeOnly("Method `minute` can only be used at compile time.")
     def minute: Interval =
-        Interval(n.toString, SqlTimeUnit.Minute)
+        throw new CompileTimeOnlyError("minute")
 
     /**
-     * Creates an interval of seconds. Maps to `INTERVAL 'n' SECOND`.
+     * Creates an interval of seconds.
      *
      * {{{
-     * from(Post).map(p => p.createTime + 6.second)
+     * from[Event].map(e => e.start + 1.second)
      * }}}
      */
+    @compileTimeOnly("Method `second` can only be used at compile time.")
     def second: Interval =
-        Interval(n.toString, SqlTimeUnit.Second)
+        throw new CompileTimeOnlyError("second")
 
-extension [T, CL <: Int](x: T)(using 
-    qc: QueryContext[CL], 
-    a: AsExpr[T, CL], 
-    kt: KindToTuple[a.K], 
-    e: ExtractDate[a.R]
-)
+extension [T: ExtractDate](value: T)
     /**
-     * Extracts the year from a datetime expression. Maps to
-     * `EXTRACT(YEAR FROM expr)`.
+     * Extracts the year from a date/time expression.
      *
      * {{{
-     * from(Post).map(p => p.createTime.year)
+     * from[Event].map(e => e.start.year)
      * }}}
      */
-    def year: Expr[Option[BigDecimal], Composite[kt.R]] =
-        Expr(
-            IrExpr.ExtractFunc(
-                SqlTimeUnit.Year,
-                a.asExpr(x).expr
-            )
-        )
+    @compileTimeOnly("Method `year` can only be used at compile time.")
+    def year: Option[BigDecimal] =
+        throw new CompileTimeOnlyError("year")
 
     /**
-     * Extracts the month from a datetime expression. Maps to
-     * `EXTRACT(MONTH FROM expr)`.
+     * Extracts the month from a date/time expression.
      *
      * {{{
-     * from(Post).map(p => p.createTime.month)
+     * from[Event].map(e => e.start.month)
      * }}}
      */
-    def month: Expr[Option[BigDecimal], Composite[kt.R]] =
-        Expr(
-            IrExpr.ExtractFunc(
-                SqlTimeUnit.Month,
-                a.asExpr(x).expr
-            )
-        )
+    @compileTimeOnly("Method `month` can only be used at compile time.")
+    def month: Option[BigDecimal] =
+        throw new CompileTimeOnlyError("month")
 
     /**
-     * Extracts the day from a datetime expression. Maps to
-     * `EXTRACT(DAY FROM expr)`.
+     * Extracts the day from a date/time expression.
      *
      * {{{
-     * from(Post).map(p => p.createTime.day)
+     * from[Event].map(e => e.start.day)
      * }}}
      */
-    def day: Expr[Option[BigDecimal], Composite[kt.R]] =
-        Expr(
-            IrExpr.ExtractFunc(
-                SqlTimeUnit.Day,
-                a.asExpr(x).expr
-            )
-        )
+    @compileTimeOnly("Method `day` can only be used at compile time.")
+    def day: Option[BigDecimal] =
+        throw new CompileTimeOnlyError("day")
 
-extension [T, CL <: Int](x: T)(using 
-    qc: QueryContext[CL], 
-    a: AsExpr[T, CL], 
-    kt: KindToTuple[a.K], 
-    e: ExtractTime[a.R]
-)
+extension [T: ExtractTime](value: T)
     /**
-     * Extracts the hour from a datetime expression. Maps to
-     * `EXTRACT(HOUR FROM expr)`.
+     * Extracts the hour from a time/datetime expression.
      *
      * {{{
-     * from(Post).map(p => p.createTime.hour)
+     * from[Event].map(e => e.finish.hour)
      * }}}
      */
-    def hour: Expr[Option[BigDecimal], Composite[kt.R]] =
-        Expr(
-            IrExpr.ExtractFunc(
-                SqlTimeUnit.Hour,
-                a.asExpr(x).expr
-            )
-        )
+    @compileTimeOnly("Method `hour` can only be used at compile time.")
+    def hour: Option[BigDecimal] =
+        throw new CompileTimeOnlyError("hour")
 
     /**
-     * Extracts the minute from a datetime expression. Maps to
-     * `EXTRACT(MINUTE FROM expr)`.
+     * Extracts the minute from a time/datetime expression.
      *
      * {{{
-     * from(Post).map(p => p.createTime.minute)
+     * from[Event].map(e => e.finish.minute)
      * }}}
      */
-    def minute: Expr[Option[BigDecimal], Composite[kt.R]] =
-        Expr(
-            IrExpr.ExtractFunc(
-                SqlTimeUnit.Minute,
-                a.asExpr(x).expr
-            )
-        )
+    @compileTimeOnly("Method `minute` can only be used at compile time.")
+    def minute: Option[BigDecimal] =
+        throw new CompileTimeOnlyError("minute")
 
     /**
-     * Extracts the second from a datetime expression. Maps to
-     * `EXTRACT(SECOND FROM expr)`.
+     * Extracts the second from a time/datetime expression.
      *
      * {{{
-     * from(Post).map(p => p.createTime.second)
+     * from[Event].map(e => e.finish.second)
      * }}}
      */
-    def second: Expr[Option[BigDecimal], Composite[kt.R]] =
-        Expr(
-            IrExpr.ExtractFunc(
-                SqlTimeUnit.Second,
-                a.asExpr(x).expr
-            )
-        )
+    @compileTimeOnly("Method `second` can only be used at compile time.")
+    def second: Option[BigDecimal] =
+        throw new CompileTimeOnlyError("second")
 
-/**
- * An intermediate builder for `CASE WHEN` chains. Use `caseWhen`
- * to start, add branches with `when`, and finish with `otherwise`.
- */
-final class CaseWhen[T, KS <: Tuple](
-    private[sqala] val branches: NonEmptyList[IrCaseBranch]
-):
+extension (context: StringContext)
     /**
-     * Adds a `WHEN condition THEN result` branch.
+     * Creates a raw SQL expression from an interpolation.
      *
      * {{{
-     * from(Post).map(p => caseWhen(p.viewCount > 100)(p.title).when(p.likeCount > 10)("Hot").otherwise("N/A"))
+     * from[User].map(u => rawExpr"${u.age} + 1".as[Int])
      * }}}
      */
-    def when[C, R, CL <: Int](cond: C)(result: R)(using
-        qc: QueryContext[CL],
-        ac: AsExpr[C, CL],
-        ar: AsExpr[R, CL],
-        b: ValidateArgType[SqlBoolean, ac.R, "boolean"],
-        as: ValidateArgType[AsSqlExpr, ar.R, "scalar"],
-        r: Return[T, ar.R],
-        ktc: KindToTuple[ac.K],
-        ktr: KindToTuple[ar.K],
-        cc: CombineKindTuple[KS, ktc.R],
-        c: CombineKindTuple[cc.R, ktr.R]
-    ): CaseWhen[r.R, c.R] =
-        CaseWhen(branches :+ IrCaseBranch(ac.asExpr(cond).expr, ar.asExpr(result).expr))
-
-    /**
-     * Ends the `CASE WHEN` chain with an `ELSE` default.
-     *
-     * {{{
-     * from(Post).map(p => caseWhen(p.viewCount > 100)(p.title).otherwise("N/A"))
-     * }}}
-     */
-    def otherwise[R, CL <: Int](default: R)(using
-        qc: QueryContext[CL],
-        a: AsExpr[R, CL],
-        as: ValidateArgType[AsSqlExpr, a.R, "scalar"],
-        r: Return[T, a.R],
-        kt: KindToTuple[a.K],
-        c: CombineKindTuple[KS, kt.R]
-    ): Expr[r.R, Composite[c.R]] =
-        Expr(
-            IrExpr.Case(
-                branches,
-                Some(a.asExpr(default).expr)
-            )
-        )
+    @compileTimeOnly("Method `rawExpr` can only be used at compile time.")
+    def rawExpr(args: Any*): RawExpr =
+        throw new CompileTimeOnlyError("rawExpr")
 
 /**
- * Starts a `CASE WHEN` chain. Maps to `CASE WHEN cond THEN result`.
+ * Tests whether a condition holds for any row of a subquery.
  *
  * {{{
- * from(Post).map(p => caseWhen(p.viewCount > 100)(p.title).otherwise("N/A"))
+ * from[Post].filter(p => p.viewCount > any(from(Post).map(x => x.viewCount)))
  * }}}
  */
-def caseWhen[C, R, CL <: Int](cond: C)(result: R)(using
-    qc: QueryContext[CL],
-    ac: AsExpr[C, CL],
-    ar: AsExpr[R, CL],
-    b: ValidateArgType[SqlBoolean, ac.R, "boolean"],
-    as: ValidateArgType[AsSqlExpr, ar.R, "scalar"],
-    ktc: KindToTuple[ac.K],
-    ktr: KindToTuple[ar.K],
-    c: CombineKindTuple[ktc.R, ktr.R]
-): CaseWhen[ar.R, c.R] =
-    CaseWhen(NonEmptyList(IrCaseBranch(ac.asExpr(cond).expr, ar.asExpr(result).expr), Nil))
+@compileTimeOnly("Method `any` can only be used at compile time.")
+def any[T](query: Query[T]): QuantifiedSubquery[T] =
+    throw new CompileTimeOnlyError("any")
 
 /**
- * Returns the first non-null value from two expressions.
- * Maps to `COALESCE(expr1, expr2)`. Both arguments must be
- * compatible types.
+ * Tests whether a condition holds for all rows of a subquery.
  *
  * {{{
- * from(Post).map(p => coalesce(p.title, "Untitled"))
+ * from[Post].filter(p => p.viewCount > all(from(Post).map(x => x.viewCount)))
  * }}}
  */
-def coalesce[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    asa: ValidateArgType[AsSqlExpr, aa.R, "scalar"],
-    asb: ValidateArgType[AsSqlExpr, ab.R, "scalar"],
-    r: CoalesceReturn[aa.R, ab.R],
-    c: CombineKind[aa.K, ab.K]
-): Expr[r.R, c.R] =
-    Expr(
-        IrExpr.Coalesce(
-            NonEmptyList(aa.asExpr(x).expr, ab.asExpr(y).expr :: Nil)
-        )
-    )
+@compileTimeOnly("Method `all` can only be used at compile time.")
+def all[T](query: Query[T]): QuantifiedSubquery[T] =
+    throw new CompileTimeOnlyError("all")
 
 /**
- * Alias of `coalesce`, provided for users familiar with `IFNULL`.
+ * Tests whether a subquery returns at least one row.
  *
  * {{{
- * from(Post).map(p => ifNull(p.title, "Untitled"))
+ * from[Post].filter(p => exists(from[Comment].filter(c => c.postId == p.id)))
  * }}}
  */
-def ifNull[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    asa: ValidateArgType[AsSqlExpr, aa.R, "scalar"],
-    asb: ValidateArgType[AsSqlExpr, ab.R, "scalar"],
-    r: CoalesceReturn[aa.R, ab.R],
-    c: CombineKind[aa.K, ab.K]
-): Expr[r.R, c.R] =
-    coalesce(x, y)
+@compileTimeOnly("Method `exists` can only be used at compile time.")
+def exists[T](query: Query[T]): Boolean =
+    throw new CompileTimeOnlyError("exists")
 
 /**
- * Returns null if two expressions are equal, otherwise returns the
- * first expression. Maps to `NULLIF(expr1, expr2)`. Both arguments
- * must be compatible types.
+ * Returns null if two expressions are equal, otherwise returns the first
+ * expression. Maps to `NULLIF(value, test)`.
  *
  * {{{
- * from(Post).map(p => nullIf(p.title, ""))
+ * from[NullableItem].map(n => nullIf(n.name, "x"))
  * }}}
  */
-def nullIf[A, B, CL <: Int](x: A, y: B)(using
-    qc: QueryContext[CL],
-    aa: AsExpr[A, CL],
-    ab: AsExpr[B, CL],
-    asa: ValidateArgType[AsSqlExpr, aa.R, "scalar"],
-    asb: ValidateArgType[AsSqlExpr, ab.R, "scalar"],
-    r: Return[aa.R, ab.R],
-    c: CombineKind[aa.K, ab.K],
-    to: ToOption[Expr[r.R, c.R]]
-): to.R =
-    to.toOption(
-        Expr(
-            IrExpr.NullIf(
-                aa.asExpr(x).expr, ab.asExpr(y).expr
-            )
-        )
-    )
-
-extension [T, CL <: Int](x: T)(using qc: QueryContext[CL])
-    /**
-     * Adds a `FILTER (WHERE condition)` clause to an aggregate function,
-     * restricting which rows are fed into the aggregation.
-     *
-     * Maps to `agg_expr FILTER (WHERE condition)`.
-     *
-     * The receiver must be an aggregate function. Calling `filter`
-     * repeatedly combines the conditions with `AND`.
-     *
-     * {{{
-     * from(Post)
-     *     .groupBy(p => p.authorId)
-     *     .map((g, p) => sum(p.likeCount).filter(p.likeCount > 0))
-     * }}}
-     */
-    def filter[F](f: F)(using
-        a: AsExpr[F, CL],
-        ba: ValidateArgType[SqlBoolean, a.R, "boolean"],
-        kt: KindToTuple[a.K],
-        ci: CanInSimpleClause[kt.R, "filter"],
-        c: CallAggFilter[T, kt.R]
-    ): c.R =
-        val cond = a.asExpr(f)
-        c.call(x, cond.expr)
+@compileTimeOnly("Method `nullIf` can only be used at compile time.")
+def nullIf[A: AsSqlExpr, B: AsSqlExpr](value: A, test: B)(using
+    result: Return[A, B]
+): Wrap[result.R, Option] =
+    throw new CompileTimeOnlyError("nullIf")
 
 /**
- * Returns 1 if the column is not part of the current grouping set
- * (aggregated), 0 if it is. Maps to `GROUPING(expr)`. Used after
- * `groupBy` clause.
+ * Type-safe SQL `AND` aggregation of a mapped boolean condition.
  *
  * {{{
- * from(Post)
- *     .groupBy(p => (author = p.authorId, channel = p.channelId))
- *     .map((g, p) => (author = g.author, count = count(), groupingAuthorId = grouping(g.author)))
+ * from[User].filter(u => allOf(List(1, 2))(i => u.id == i))
  * }}}
  */
-def grouping[T, K <: ExprKind, CL <: Int](x: Expr[T, K])(using
-    qc: QueryContext[CL],
-    gc: GroupingContext,
-    as: ValidateArgType[AsSqlExpr, T, "scalar"],
-    kt: KindToTuple[K],
-    ig: IsGrouped[kt.R]
-): Expr[Int, Agg[K *: EmptyTuple]] =
-    Expr(
-        IrExpr.Grouping(
-            NonEmptyList(x.expr, Nil)
-        )
-    )
+@compileTimeOnly("Method `allOf` can only be used at compile time.")
+def allOf[A, B: SqlBoolean](values: List[A])(f: A => B): B =
+    throw new CompileTimeOnlyError("allOf")
 
 /**
- * Specifies the `PARTITION BY` clause in a window function.
- * Partitions the rows into groups for the window calculation.
+ * Type-safe SQL `OR` aggregation of a mapped boolean condition.
  *
  * {{{
- * from(Post).map(p => sum(p.likeCount).over(
- *     partitionBy(p.authorId)
- * ))
+ * from[User].filter(u => anyOf(List(1, 2))(i => u.id == i))
  * }}}
  */
-def partitionBy[T, CL <: Int](partitionValue: T)(using
-    qc: QueryContext[CL],
-    oc: OverContext,
-    a: AsPartition[T, CL]
-): PartitionedOver[a.KS] =
-    PartitionedOver(partitionBy = a.asExprs(partitionValue))
-
-/**
- * Specifies the `ORDER BY` clause in a window function.
- *
- * {{{
- * from(Post).map(p => sum(p.likeCount).over(
- *     sortBy(p.id.desc)
- * ))
- * }}}
- */
-def sortBy[T, CL <: Int](sortValue: T)(using
-    qc: QueryContext[CL],
-    oc: OverContext,
-    a: AsOverSort[T, CL]
-): SortedOver[a.R, a.KS] =
-    SortedOver(sortBy = a.asSorts(sortValue))
-
-extension [T, CL <: Int](x: T)(using qc: QueryContext[CL], co: CanCallOver[T])
-    /**
-     * Applies a window specification to the function, promoting it
-     * to an `Expr`. Maps to SQL `OVER ()`.
-     *
-     * {{{
-     * from(Post).map(p => rowNumber().over())
-     * }}}
-     */
-    def over(): Expr[co.R, Window[co.KS]] =
-        Expr(
-            IrExpr.Window(
-                co.asIrExpr(x),
-                Nil,
-                Nil,
-                None
-            )
-        )
-
-    /**
-     * Applies a window specification with `partitionBy` and `sortBy`
-     * clause. Maps to SQL `OVER (PARTITION BY ... ORDER BY ...)`.
-     *
-     * {{{
-     * from(Post).map(p => rowNumber().over(
-     *     partitionBy(p.channelId).sortBy(p.viewCount.desc)
-     * ))
-     * }}}
-     */
-    def over[OKS <: Tuple](over: OverContext ?=> Over[OKS])(using
-        c: CombineKindTuple[co.KS, OKS]
-    ): Expr[co.R, Window[c.R]] =
-        given OverContext = OverContext()
-        val o = over
-        Expr(
-            IrExpr.Window(
-                co.asIrExpr(x),
-                o.partitionBy.map(_.expr),
-                o.sortBy.map(_.ordering),
-                o.frame
-            )
-        )
-
-/**
- * References the first row in a window frame. Maps to
- * `UNBOUNDED PRECEDING`. Used with `rows`, `range`, or `groups`.
- *
- * {{{
- * from(Post).map(p => sum(p.likeCount).over(
- *     partitionBy(p.authorId).sortBy(p.id.desc).rows(unboundedPreceding)
- * ))
- * }}}
- */
-def unboundedPreceding[CL <: Int](using QueryContext[CL], OverContext): FrameBound[Nothing, 1, "unbounded preceding"] =
-    FrameBound(IrWindowFrameBound.UnboundedPreceding)
-
-/**
- * References the current row in a window frame. Maps to
- * `CURRENT ROW`. Used with `rows`, `range`, or `groups`.
- *
- * {{{
- * from(Post).map(p => sum(p.likeCount).over(
- *     partitionBy(p.authorId).sortBy(p.id.desc).rows(currentRow)
- * ))
- * }}}
- */
-def currentRow[CL <: Int](using QueryContext[CL], OverContext): FrameBound[Nothing, 3, "current row"] =
-    FrameBound(IrWindowFrameBound.CurrentRow)
-
-/**
- * References the last row in a window frame. Maps to
- * `UNBOUNDED FOLLOWING`. Used with `rows`, `range`, or `groups`.
- *
- * {{{
- * from(Post).map(p => sum(p.likeCount).over(
- *     partitionBy(p.authorId).sortBy(p.id.desc).rows(unboundedFollowing)
- * ))
- * }}}
- */
-def unboundedFollowing[CL <: Int](using QueryContext[CL], OverContext): FrameBound[Nothing, 5, "unbounded following"] =
-    FrameBound(IrWindowFrameBound.UnboundedFollowing)
-
-extension [T, CL <: Int](n: T)(using
-    qc: QueryContext[CL],
-    oc: OverContext,
-    a: AsExpr[T, CL],
-    kt: KindToTuple[a.K],
-    nv: IsNotVariable[kt.R]
-)
-    /**
-     * References N rows before the current row in a window frame.
-     * Maps to `n PRECEDING`. Used with `rows`, `range`, or `groups`.
-     *
-     * {{{
-     * from(Post).map(p => sum(p.likeCount).over(
-     *     partitionBy(p.authorId).sortBy(p.id.desc).rows(1.preceding)
-     * ))
-     * }}}
-     */
-    def preceding: FrameBound[a.R, 2, "preceding row"] =
-        FrameBound(IrWindowFrameBound.Preceding(n.asExpr.expr))
-
-    /**
-     * References N rows after the current row in a window frame.
-     * Maps to `n FOLLOWING`. Used with `rows`, `range`, or `groups`.
-     *
-     * {{{
-     * from(Post).map(p => sum(p.likeCount).over(
-     *     partitionBy(p.authorId).sortBy(p.id.desc).rows(1.following)
-     * ))
-     * }}}
-     */
-    def following: FrameBound[a.R, 4, "following row"] =
-        FrameBound(IrWindowFrameBound.Following(n.asExpr.expr))
-
-/**
- * Tests whether a condition holds for any row in a subquery.
- * Maps to `ANY (subquery)`. Typically used in `filter` with
- * comparison operators.
- *
- * {{{
- * from(Post).filter(p => p.id === any(from(Comment).map(c => c.postId)))
- * }}}
- */
-def any[T, OKS <: Tuple, L <: Int, S <: QuerySize, CL <: Int](query: Query[T, OKS, L, S])(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL]
-): QuantifiedSubquery[a.R, OKS, L] =
-    QuantifiedSubquery(SqlSubqueryQuantifier.Any, query.tree)
-
-/**
- * Tests whether a condition holds for all rows in a subquery.
- * Maps to `ALL (subquery)`. Typically used in `filter` with
- * comparison operators.
- *
- * {{{
- * from(Post).filter(p => p.id === all(from(Comment).map(c => c.postId)))
- * }}}
- */
-def all[T, OKS <: Tuple, L <: Int, S <: QuerySize, CL <: Int](query: Query[T, OKS, L, S])(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL]
-): QuantifiedSubquery[a.R, OKS, L] =
-    QuantifiedSubquery(SqlSubqueryQuantifier.All, query.tree)
-
-/**
- * Tests whether a subquery returns at least one row. Maps to
- * `EXISTS (subquery)`. Typically used in `filter`.
- *
- * {{{
- * from(User).filter(u => exists(from(User).filter(uu => uu.name === u.name && uu.id <> u.id)))
- * }}}
- */
-def exists[T, OKS <: Tuple, L <: Int, S <: QuerySize, CL <: Int](query: Query[T, OKS, L, S])(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL],
-    vss: ValidateSubqueryScope[L, CL]
-): Expr[Boolean, Composite[OKS]] =
-    Expr(
-        IrExpr.ExistsPredicate(
-            query.tree
-        )
-    )
-
-/**
- * Creates a `CUBE` clause. Maps to `CUBE(exprs)`.
- *
- * {{{
- * from(Post).groupBySets(p => (id = p.id, title = p.title))(g => cube(g.id, g.title)).map((g, p) => count())
- * }}}
- */
-def cube[T, CL <: Int](x: T)(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL],
-    kt: KindToTuple[a.K],
-    ig: IsGrouped[kt.R]
-): Cube =
-    Cube(a.asExprs(x).map(_.expr))
-
-/**
- * Creates a `ROLLUP` clause. Maps to `ROLLUP(exprs)`.
- *
- * {{{
- * from(Post).groupBySets(p => (id = p.id, title = p.title))(g => rollup(g.id, g.title)).map((g, p) => count())
- * }}}
- */
-def rollup[T, CL <: Int](x: T)(using
-    qc: QueryContext[CL],
-    a: AsExpr[T, CL],
-    kt: KindToTuple[a.K],
-    ig: IsGrouped[kt.R]
-): Rollup =
-    Rollup(a.asExprs(x).map(_.expr))
-
-/**
- * Creates a `GROUPING SETS` clause. Maps to `GROUPING SETS(exprs)`.
- *
- * {{{
- * from(Post).groupBySets(p => (id = p.id, title = p.title))(g => groupingSets(g.id, g.title, ())).map((g, p) => count())
- * }}}
- */
-def groupingSets[T, CL <: Int](x: T)(using
-    qc: QueryContext[CL],
-    a: AsMultidimensionalGrouping[T]
-): GroupingSets =
-    GroupingSets(a.asIrGroupingItems(x))
-
-/**
- * Creates a raw expression from a string interpolation, supporting
- * values, expressions, and subqueries as arguments. Values are
- * automatically escaped. Must be followed by `as`.
- *
- * {{{
- * from(Post).filter(p => rawExpr"MATCH(${p.title}) AGAINST(${word})".as[Boolean])
- * }}}
- */
-extension (s: StringContext)
-    inline def rawExpr[CL <: Int](inline args: Any*)(using QueryContext[CL]): RawExpr[CL] =
-        val sqlExprs = RawMacro.asIrExprs[CL](args)
-        RawExpr(s.parts.toList.map(_.trim), sqlExprs)
-
-/**
- * Creates a custom function call expression. Maps to `name(args...)`.
- * Used to wrap non-standard functions that aren't built into sqala.
- *
- * {{{
- * def left[L <: Int](x: Expr[String, ?], n: Int)(using QueryContext[L]) =
- *     createFunc[Option[String], L]("LEFT", x :: n.asExpr :: Nil)
- *
- * from(Post).map(p => left(p.title, 10))
- * }}}
- */
-def createFunc[T, CL <: Int](name: String, args: List[Expr[?, ?]])(using QueryContext[CL]): Expr[T, Composite[EmptyTuple]] =
-    Expr(
-        IrExpr.GeneralFunc(
-            None,
-            name,
-            args.map(_.expr),
-            Nil,
-            Nil,
-            None
-        )
-    )
-
-/**
- * Creates a custom binary expression with a raw operator string.
- * For non-standard operators that aren't built into sqala.
- *
- * {{{
- * extension [L <: Int](x: Expr[Json, ?])(using QueryContext[L])
- *     def ->>(k: String) =
- *         createBinaryExpr[Boolean, L](x, "->>", k.asExpr)
- *
- * from(Post).map(p => p.data ->> "key")
- * }}}
- */
-def createBinaryExpr[T, CL <: Int](left: Expr[?, ?], operator: String, right: Expr[?, ?])(using QueryContext[CL]): Expr[T, Composite[EmptyTuple]] =
-    Expr(
-        IrExpr.Binary(
-            left.expr,
-            SqlBinaryOperator.UnsafeCustom(SqlUnsafeCustomToken.Keyword(operator) :: Nil),
-            right.expr
-        )
-    )
+@compileTimeOnly("Method `anyOf` can only be used at compile time.")
+def anyOf[A, B: SqlBoolean](values: List[A])(f: A => B): B =
+    throw new CompileTimeOnlyError("anyOf")

@@ -1,6 +1,6 @@
 package sqala.test
 
-import sqala.dialect.{H2Dialect, MysqlDialect, OracleDialect, PostgresqlDialect, SqliteDialect, SqlserverDialect}
+import sqala.dialect.*
 import sqala.dynamic.dsl.*
 
 object DynamicFixture:
