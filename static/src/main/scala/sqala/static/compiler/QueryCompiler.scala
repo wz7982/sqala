@@ -420,8 +420,7 @@ private[sqala] final class QueryCompilerImpl(quotesValue: Quotes)
         operation: String,
         level: Int,
         grouping: Option[GroupingInfo] = None,
-        insideAggregate: Boolean = false,
-        inMapProjection: Boolean = false
+        insideAggregate: Boolean = false
     ): ExpressionMetadata =
         val outer = enclosingGroupings
         ExpressionMetadata(
@@ -434,8 +433,7 @@ private[sqala] final class QueryCompilerImpl(quotesValue: Quotes)
             level = level,
             grouping = grouping,
             outerGroupings = outer,
-            insideAggregate = insideAggregate,
-            inMapProjection = inMapProjection
+            insideAggregate = insideAggregate
         )
 
     private def tableMetadata(
@@ -779,7 +777,7 @@ private[sqala] final class QueryCompilerImpl(quotesValue: Quotes)
         def loop(value: RowTree[ScalarExpr]): (RowTree[ColumnInfo], List[Expr[SqlSelectItem]]) =
             value match
                 case RowTree.Leaf(scalar) =>
-                    requireExpr(scalar.valueType, operation)
+                    requireExpr(scalar.valueType, operation, scalar.origin)
                     columnIndex += 1
                     val alias = s"c$columnIndex"
                     val item: Expr[SqlSelectItem] =
@@ -2250,7 +2248,7 @@ private[sqala] final class QueryCompilerImpl(quotesValue: Quotes)
                 queryError("`preMap` callbacks expect a seed row and a step row with level")
             val seedEnv = outerEnv + (seedParams(0) -> baseState.currentRow)
             val seedType = seedBody.tpe.widen
-            val seedMetadata = expressionMetadata(seedEnv, "preMap", level, inMapProjection = true)
+            val seedMetadata = expressionMetadata(seedEnv, "preMap", level)
             val seedProjected = withCallbackParams(freshScope(), seedParams):
                 compileProjectionValue(seedBody, seedEnv, seedType, seedMetadata)
             val (seedShape, compiledSeedItems) = projectRow(seedProjected, "preMap")
@@ -2278,7 +2276,7 @@ private[sqala] final class QueryCompilerImpl(quotesValue: Quotes)
                 )
             )
             val stepType = stepBody.tpe.widen
-            val stepMetadata = expressionMetadata(stepEnv, "preMap", level, inMapProjection = true)
+            val stepMetadata = expressionMetadata(stepEnv, "preMap", level)
             val stepProjected = withCallbackParams(freshScope(), stepParams):
                 compileProjectionValue(stepBody, stepEnv, stepType, stepMetadata)
             val (stepShape, compiledStepItems) = projectRow(stepProjected, "preMap")
@@ -2361,8 +2359,7 @@ private[sqala] final class QueryCompilerImpl(quotesValue: Quotes)
             val metadata = expressionMetadata(
                 mapEnv,
                 mapCall.name,
-                level,
-                inMapProjection = true
+                level
             )
             val projectedRow = compileProjectionValue(mapBody, mapEnv, resultType, metadata)
             val leaves = flattenRow(projectedRow)
@@ -2934,8 +2931,7 @@ private[sqala] final class QueryCompilerImpl(quotesValue: Quotes)
                 env,
                 operation,
                 level,
-                grouping = state.grouping,
-                inMapProjection = true
+                grouping = state.grouping
             )
             val projected = compileProjectionValue(body, env, resultType, metadata)
             val leaves = flattenRow(projected)

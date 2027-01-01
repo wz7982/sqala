@@ -195,7 +195,7 @@ private[sqala] trait ExprCompiler:
                                     origin
                                 )
                             else
-                                validateExpressionType(valueType, operation)
+                                validateExpressionType(valueType, operation, Some(origin))
                                 if isSqlTupleType(valueType) then
                                     compileTupleExpr(stripped, valueType, queryMetadata, origin)
                                 else
@@ -311,7 +311,11 @@ private[sqala] trait ExprCompiler:
                             queryMetadata.parameterizedLiteralSites.foreach(_ += origin)
                         CompiledExpr(expr, ExprKind.Value, origin)
                     case None =>
-                        queryError(nonSqlValueMessage(Type.show[t], operation))
+                        semanticError(
+                            operation,
+                            nonSqlValueMessage(Type.show[t], operation),
+                            origin
+                        )
 
     protected def compileSubqueryExpr(
         term: Term,
@@ -319,13 +323,6 @@ private[sqala] trait ExprCompiler:
         origin: ExprOrigin
     ): CompiledExpr =
         val state = queryMetadata.compileQuery(term)
-        if queryMetadata.inMapProjection &&
-            shapeColumnCount(state.outputShape) != 1 then
-            semanticError(
-                queryMetadata.operation,
-                "Subquery must return only one column.",
-                origin
-            )
         if state.size != QuerySize.OneRow then
             semanticError(
                 queryMetadata.operation,
@@ -692,8 +689,13 @@ private[sqala] trait ExprCompiler:
         if argumentIsSql then
             compileExpr(argument, queryMetadata)
         else if referencesEnv(argument, queryMetadata.env) then
-            requireExpr(argumentType, operation)
-            queryError(nonSqlValueMessage(argumentType.show, operation))
+            val argumentOrigin = originOf(argument)
+            requireExpr(argumentType, operation, Some(argumentOrigin))
+            semanticError(
+                operation,
+                nonSqlValueMessage(argumentType.show, operation),
+                argumentOrigin
+            )
         else
             convertRuntimeValueExpr(term, valueType, operation, queryMetadata, queryMetadata.forceInlined, origin)
 
@@ -1179,9 +1181,9 @@ private[sqala] trait ExprCompiler:
         queryMetadata: ExpressionMetadata
     ): CompiledExpr =
         val operation = queryMetadata.operation
-        validateExpressionType(normalizeValueType(term.tpe.widen), operation)
-        val stripped = dereference(term)
         val origin = originOf(term)
+        validateExpressionType(normalizeValueType(term.tpe.widen), operation, Some(origin))
+        val stripped = dereference(term)
         val call = decomposeCall(stripped)
             .getOrElse(queryError(s"expects an aggregate function expression for `$operation`"))
         if isAggregateFilterCall(call) then

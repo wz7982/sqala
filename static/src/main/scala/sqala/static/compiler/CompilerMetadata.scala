@@ -238,7 +238,6 @@ private[sqala] abstract class CompilerMetadata(using val quotes: Quotes) extends
         grouping: Option[GroupingInfo] = None,
         outerGroupings: List[GroupingInfo] = Nil,
         insideAggregate: Boolean = false,
-        inMapProjection: Boolean = false,
         recognizePhase: Option[RecognizePhase] = None,
         forceInlined: Boolean = false,
         parameterizedLiteralSites: Option[ListBuffer[ExprOrigin]] = None
@@ -1742,21 +1741,44 @@ private[sqala] abstract class CompilerMetadata(using val quotes: Quotes) extends
         s"Expression of type $typeName cannot be converted to a SQL value for `$operation`. " +
             "Hint: define a `CustomField` instance for this type to map it to a supported SQL type."
 
-    def requireExpr(valueType: TypeRepr, operation: String): Unit =
+    def requireExpr(
+        valueType: TypeRepr,
+        operation: String,
+        origin: Option[ExprOrigin] = None
+    ): Unit =
         valueType.asType match
             case '[t] =>
                 if Expr.summon[AsSqlExpr[t]].isEmpty then
-                    queryError(nonSqlValueMessage(Type.show[t], operation))
+                    val message = nonSqlValueMessage(Type.show[t], operation)
+                    origin match
+                        case Some(site) =>
+                            semanticError(operation, message, site)
+                        case None =>
+                            queryError(message)
 
-    def requireExprs(tupleType: TypeRepr, operation: String): Unit =
+    def requireExprs(
+        tupleType: TypeRepr,
+        operation: String,
+        origin: Option[ExprOrigin] = None
+    ): Unit =
         tupleType.asType match
             case '[t] =>
                 if Expr.summon[AsSqlExprs[t]].isEmpty then
-                    queryError(s"tuple expression of type ${Type.show[t]} cannot be converted to SQL values for `$operation`")
+                    val message =
+                        s"Tuple expression of type ${Type.show[t]} cannot be converted to SQL values for `$operation`"
+                    origin match
+                        case Some(site) =>
+                            semanticError(operation, message, site)
+                        case None =>
+                            queryError(message)
 
-    def validateExpressionType(valueType: TypeRepr, operation: String): Unit =
-        if isSqlTupleType(valueType) then requireExprs(valueType, operation)
-        else requireExpr(valueType, operation)
+    def validateExpressionType(
+        valueType: TypeRepr,
+        operation: String,
+        origin: Option[ExprOrigin] = None
+    ): Unit =
+        if isSqlTupleType(valueType) then requireExprs(valueType, operation, origin)
+        else requireExpr(valueType, operation, origin)
 
     def bindParams(
         row: RowTree[ScalarExpr],

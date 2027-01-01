@@ -157,7 +157,7 @@ private[sqala] trait GraphTableCompiler:
         val outputAlias = tableMetadata.nextTableAlias()
         val compiledColumns = outputLabels.zip(outputTypes).zip(columnTerms).zipWithIndex.map:
             case (((label, fieldType), columnTerm), index) =>
-                requireExpr(fieldType, "columns")
+                requireExpr(fieldType, "columns", Some(originOf(columnTerm)))
                 val compiled = compileExpr(columnTerm, columnsExpressionMetadata)
                 validateSimpleClause(compiled, columnsExpressionMetadata)
                 val columnAlias = s"c${index + 1}"
