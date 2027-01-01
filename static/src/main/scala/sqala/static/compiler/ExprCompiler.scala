@@ -6,7 +6,7 @@ import sqala.ast.quantifier.SqlQuantifier
 import sqala.ast.statement.SqlQuery
 import sqala.ast.token.SqlUnsafeCustomToken
 import sqala.ast.window.*
-import sqala.metadata.{AsSqlExpr, Interval}
+import sqala.metadata.{AsSqlExpr, Interval, SqlString}
 import sqala.static.compiler.ExprKind.*
 import sqala.util.NonEmptyList
 
@@ -2834,7 +2834,13 @@ private[sqala] trait ExprCompiler:
             case "<=" =>
                 compileBinaryExpr(call, queryMetadata, SqlBinaryOperator.LessThanEqual, origin)
             case "+" =>
-                compileBinaryExpr(call, queryMetadata, SqlBinaryOperator.Plus, origin)
+                val (left, right) = binaryOperands(call)
+                val operator =
+                    if isSqlStringType(left.tpe) || isSqlStringType(right.tpe) then
+                        SqlBinaryOperator.Concat
+                    else
+                        SqlBinaryOperator.Plus
+                compileBinaryExpr(call, queryMetadata, operator, origin)
             case "-" =>
                 compileBinaryExpr(call, queryMetadata, SqlBinaryOperator.Minus, origin)
             case "*" =>
@@ -2945,13 +2951,15 @@ private[sqala] trait ExprCompiler:
         origin: ExprOrigin
     ): CompiledExpr =
         val (left, right) = binaryOperands(call)
-        if referencesEnv(right, queryMetadata.env) then
-            queryError(s"pattern argument for `${call.name}` cannot reference row values")
         val leftCompiled = compileExpr(left, queryMetadata)
+        val rightCompiled = compileExpr(right, queryMetadata)
+        val rightType = right.tpe.widen.dealias
+        val isInlineValue =
+            rightCompiled.kind == ExprKind.Value &&
+                !referencesEnv(right, queryMetadata.env) &&
+                (rightType <:< TypeRepr.of[String])
         val patternExpr: Expr[SqlExpr] =
-            if !(right.tpe.widen <:< TypeRepr.of[String]) then
-                queryError(s"pattern argument for `${call.name}` must be a String")
-            else
+            if isInlineValue then
                 val value = right.asExprOf[String]
                 val fullPattern = '{ ${Expr(prefix)} + $value + ${Expr(suffix)} }
                 Expr.summon[AsSqlExpr[String]] match
@@ -2959,13 +2967,30 @@ private[sqala] trait ExprCompiler:
                         '{ $instance.asSqlExpr($fullPattern, false) }
                     case None =>
                         queryError(s"pattern argument for `${call.name}` is not convertible to SQL")
+            else
+                val prefixPart =
+                    if prefix.nonEmpty then
+                        List('{ SqlExpr.StringLiteral(${Expr(prefix)}) })
+                    else Nil
+                val suffixPart =
+                    if suffix.nonEmpty then
+                        List('{ SqlExpr.StringLiteral(${Expr(suffix)}) })
+                    else Nil
+                val parts = prefixPart ++ (rightCompiled.expr :: suffixPart)
+                parts.reduceLeft: (leftPart, rightPart) =>
+                    '{ SqlExpr.Binary($leftPart, SqlBinaryOperator.Concat, $rightPart) }
         val expr: Expr[SqlExpr] = '{ SqlExpr.Like(${leftCompiled.expr}, $patternExpr, None, false) }
         CompiledExpr(
             expr,
-            combineKind(List(leftCompiled.kind, ExprKind.Value)),
+            combineKind(List(leftCompiled.kind, rightCompiled.kind)),
             origin,
-            List(leftCompiled)
+            List(leftCompiled, rightCompiled)
         )
+
+    private def isSqlStringType(tpe: TypeRepr): Boolean =
+        tpe.widen.dealias.asType match
+            case '[t] =>
+                Expr.summon[SqlString[t]].isDefined
 
     private def isNullableType(tpe: TypeRepr): Boolean =
         val current = tpe.widen.dealias
