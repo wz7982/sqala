@@ -55,6 +55,9 @@ def q28 = QueryCompiler.compile(from[User].map(u => from[Post].map(p => count(u.
 def q29 = QueryCompiler.compile(from[User].map(u => from[Post].map(p => count(u.id) + count(p.id)).asExpr))
 def q30 = QueryCompiler.compile(update[User].set(u => u.score := from[User].map(x => x.score).take(1).asExpr))
 def q31 = QueryCompiler.compile(from[User].map(u => from[Post].map(p => sum(p.id + u.age)).asExpr))
+def q32 = QueryCompiler.compile(from[User].map(u => (u.id, u.name) === from[User].map(x => (x.id, x.name)).take(1).asExpr))
+def q33 = QueryCompiler.compile(from[User].filter(u => (u.id, u.name) == any(from[Post].map(p => (p.userId, p.title)))))
+def q34 = QueryCompiler.compile(from[User].filter(u => (u.id, u.name) != all(from[Post].map(p => (p.userId, p.title)))))
 """
         )
         assertEquals(found.map(_.message), Nil)
@@ -274,7 +277,7 @@ def q9 = QueryCompiler.compile(from[User].groupBySets(u => groupingSets(u.id)).m
             found,
             List(
                 "More than one row returned by a subquery used as an expression",
-                "Subquery must return only one column",
+                "cannot be converted to a SQL value for `map`",
                 "Aggregate functions cannot reference ungrouped columns from an outer query",
                 "Ungrouped column references are not allowed in `filter`",
                 """Column "name" must appear in `groupBy`"""
@@ -346,6 +349,22 @@ def q = QueryCompiler.compile(
         assert(message.contains("function (near `u.name`)"), message)
         assert(!message.contains("  at "), message)
         assert(!message.contains("  > "), message)
+
+    test("projection conversion diagnostics point at the projection expression"):
+        val found = typeCheckErrors(
+            """import sqala.static.dsl.*
+import sqala.static.compiler.QueryCompiler
+case class User(id: Int, name: String)
+case class Post(id: Int, title: String)
+def q = QueryCompiler.compile(
+    from[User].map(u => from[Post].map(p => (p.id, p.title)).take(1).asExpr)
+)
+"""
+        )
+        assert(found.nonEmpty)
+        val message = found.head.message
+        assert(message.contains("cannot be converted to a SQL value for `map`"), message)
+        assert(message.contains("from[Post].map(p => (p.id, p.title)).take(1).asExpr"), message)
 
     test("outer aggregate references and sortBy participate in cardinality diagnostics"):
         val valid = typeCheckErrors(

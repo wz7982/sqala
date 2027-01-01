@@ -327,7 +327,7 @@ private[sqala] trait CompilerUtils:
                 tupleTypeElements(effectiveType) match
                     case Some(elementTypes) if allowTuple =>
                         if elementTypes.nonEmpty then
-                            requireExprs(effectiveType, operation)
+                            requireExprs(effectiveType, operation, Some(originOf(stripped)))
                         val elements =
                             extractDirectTupleTerms(stripped, elementTypes.length, operation)
                         RowTree.TupleValue:

@@ -68,6 +68,92 @@ class A2_SubquerySize extends munit.FunSuite:
         assertEquals(compileErrors("QueryCompiler.compile(from[User].filter(u => u.id.in(from[Post].map(p => p.userId))))"), "")
         assertEquals(compileErrors("QueryCompiler.compile(from[User].filter(u => u.age > all(from[Post].map(p => p.viewCount))))"), "")
 
+    test("a multi-column row subquery is allowed in expression position"):
+        assertEquals(
+            sql(QueryCompiler.compile(
+                from[User].map(u =>
+                    (u.id, u.name) === from[User].map(x => (x.id, x.name)).take(1).asExpr
+                )
+            )),
+            lines(
+                "SELECT",
+                """    ("t1"."id", "t1"."name") = (""",
+                "        SELECT",
+                """            "t2"."id" AS "c1",""",
+                """            "t2"."name" AS "c2"""",
+                "        FROM",
+                """            "user" AS "t2"""",
+                "        LIMIT 1",
+                """    ) AS "c1"""",
+                "FROM",
+                """    "user" AS "t1""""
+            )
+        )
+        assert(compileErrors("QueryCompiler.compile(from[User].map(u => (u.id, u.name) === from[User].map(x => (x.id, x.name)).asExpr))").contains("More than one row returned by a subquery used as an expression"))
+
+    test("a direct map projection subquery still requires one column"):
+        assert(compileErrors("QueryCompiler.compile(from[User].map(u => from[Post].map(p => (p.id, p.title)).take(1).asExpr))").contains("cannot be converted to a SQL value for `map`"))
+        assertEquals(compileErrors("QueryCompiler.compile(from[User].map(u => from[Post].map(p => p.title).take(1).asExpr))"), "")
+
+    test("multi-column row subqueries work with in, any and all"):
+        assertEquals(
+            sql(QueryCompiler.compile(from[User].filter(u => (u.id, u.name).in(from[Post].map(p => (p.userId, p.title)))))),
+            lines(
+                "SELECT",
+                """    "t1"."id" AS "c1",""",
+                """    "t1"."name" AS "c2",""",
+                """    "t1"."age" AS "c3"""",
+                "FROM",
+                """    "user" AS "t1"""",
+                "WHERE",
+                """    ("t1"."id", "t1"."name") IN (""",
+                "        SELECT",
+                """            "t2"."user_id" AS "c1",""",
+                """            "t2"."title" AS "c2"""",
+                "        FROM",
+                """            "post" AS "t2"""",
+                "    )"
+            )
+        )
+        assertEquals(
+            sql(QueryCompiler.compile(from[User].filter(u => (u.id, u.name) == any(from[Post].map(p => (p.userId, p.title)))))),
+            lines(
+                "SELECT",
+                """    "t1"."id" AS "c1",""",
+                """    "t1"."name" AS "c2",""",
+                """    "t1"."age" AS "c3"""",
+                "FROM",
+                """    "user" AS "t1"""",
+                "WHERE",
+                """    ("t1"."id", "t1"."name") = ANY(""",
+                "        SELECT",
+                """            "t2"."user_id" AS "c1",""",
+                """            "t2"."title" AS "c2"""",
+                "        FROM",
+                """            "post" AS "t2"""",
+                "    )"
+            )
+        )
+        assertEquals(
+            sql(QueryCompiler.compile(from[User].filter(u => (u.id, u.name) != all(from[Post].map(p => (p.userId, p.title)))))),
+            lines(
+                "SELECT",
+                """    "t1"."id" AS "c1",""",
+                """    "t1"."name" AS "c2",""",
+                """    "t1"."age" AS "c3"""",
+                "FROM",
+                """    "user" AS "t1"""",
+                "WHERE",
+                """    ("t1"."id", "t1"."name") <> ALL(""",
+                "        SELECT",
+                """            "t2"."user_id" AS "c1",""",
+                """            "t2"."title" AS "c2"""",
+                "        FROM",
+                """            "post" AS "t2"""",
+                "    )"
+            )
+        )
+
     test("a correlated aggregate subquery prints as a scalar select"):
         assertEquals(
             sql(QueryCompiler.compile(from[User].map(u => from[Post].filter(p => p.userId === u.id).map(_ => count()).asExpr))),
