@@ -97,6 +97,40 @@ class A6_StringLogicMatrix extends munit.FunSuite:
             List("Type Int cannot be converted to SQL string.")
         )
 
+    test("substring predicates accept string expressions on the right"):
+        assertEquals(
+            sql(QueryCompiler.compile(from[Wide].map(w => (a = w.name.contains(w.name), b = w.name.startsWith(upper(w.name)), c = w.name.endsWith(w.name))))),
+            lines(
+                "SELECT",
+                """    "t1"."name" LIKE '%' || "t1"."name" || '%' AS "c1",""",
+                """    "t1"."name" LIKE UPPER("t1"."name") || '%' AS "c2",""",
+                """    "t1"."name" LIKE '%' || "t1"."name" AS "c3"""",
+                "FROM",
+                """    "wide" AS "t1""""
+            )
+        )
+        assertEquals(compileErrors("QueryCompiler.compile(from[Texts].map(t => t.s.contains(t.os)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Texts].map(t => t.os.startsWith(t.s)))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Texts].map(t => t.s.endsWith(t.os)))"), "")
+
+    test("addition of strings and optional strings uses concatenation"):
+        assertEquals(
+            sql(QueryCompiler.compile(from[Texts].map(t => (a = t.s + "x", b = "x" + t.s, c = t.os + t.s, d = t.s + t.os, e = t.os + t.os)))),
+            lines(
+                "SELECT",
+                """    "t1"."s" || 'x' AS "c1",""",
+                """    'x' || "t1"."s" AS "c2",""",
+                """    "t1"."os" || "t1"."s" AS "c3",""",
+                """    "t1"."s" || "t1"."os" AS "c4",""",
+                """    "t1"."os" || "t1"."os" AS "c5"""",
+                "FROM",
+                """    "texts" AS "t1""""
+            )
+        )
+        assertEquals(compileErrors("QueryCompiler.compile(from[Texts].map(t => t.s + t.os))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Texts].map(t => (t.os + t.s: Option[String])))"), "")
+        assertEquals(compileErrors("QueryCompiler.compile(from[Texts].map(t => (t.os + t.os: Option[String])))"), "")
+
     test("concatenation accepts string operand forms"):
         assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.name ++ \"x\"))"), "")
         assertEquals(compileErrors("QueryCompiler.compile(from[Wide].map(w => w.name ++ w.name))"), "")

@@ -119,8 +119,13 @@ extension [A](self: A)
     /**
      * Type-safe addition.
      *
+     * For string operands, including `Option[String]` on either side,
+     * this maps to SQL string concatenation (`||`) instead of arithmetic
+     * addition.
+     *
      * {{{
      * from[User].map(u => u.age + 1)
+     * from[User].map(u => u.name + "!")
      * }}}
      */
     @targetName("plus")
@@ -290,42 +295,54 @@ extension [A](self: A)
     /**
      * Type-safe substring containment test.
      *
+     * The pattern argument may be a string value or a string SQL expression.
+     *
      * {{{
      * from[Post].filter(p => p.title.contains("Scala"))
+     * from[Post].filter(p => p.title.contains(p.channelName))
      * }}}
      */
     @compileTimeOnly("Method `contains` can only be used at compile time.")
-    def contains(value: String)(using
+    def contains[B](value: B)(using
         leftString: SqlString[A],
-        result: Relation[A, String]
+        rightString: SqlString[B],
+        result: Relation[A, B]
     ): result.R =
         throw new CompileTimeOnlyError("contains")
 
     /**
      * Type-safe prefix test.
      *
+     * The pattern argument may be a string value or a string SQL expression.
+     *
      * {{{
      * from[Post].filter(p => p.title.startsWith("Scala"))
+     * from[Post].filter(p => p.title.startsWith(p.channelName))
      * }}}
      */
     @compileTimeOnly("Method `startsWith` can only be used at compile time.")
-    def startsWith(value: String)(using
+    def startsWith[B](value: B)(using
         leftString: SqlString[A],
-        result: Relation[A, String]
+        rightString: SqlString[B],
+        result: Relation[A, B]
     ): result.R =
         throw new CompileTimeOnlyError("startsWith")
 
     /**
      * Type-safe suffix test.
      *
+     * The pattern argument may be a string value or a string SQL expression.
+     *
      * {{{
      * from[Post].filter(p => p.title.endsWith("SQL"))
+     * from[Post].filter(p => p.title.endsWith(p.channelName))
      * }}}
      */
     @compileTimeOnly("Method `endsWith` can only be used at compile time.")
-    def endsWith(value: String)(using
+    def endsWith[B](value: B)(using
         leftString: SqlString[A],
-        result: Relation[A, String]
+        rightString: SqlString[B],
+        result: Relation[A, B]
     ): result.R =
         throw new CompileTimeOnlyError("endsWith")
 
