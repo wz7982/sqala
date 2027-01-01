@@ -1,12 +1,6 @@
 package sqala.static.dsl
 
-import sqala.ast.expr.{
-    SqlJsonOutputFormat,
-    SqlJsonQueryEmptyBehavior,
-    SqlJsonQueryErrorBehavior,
-    SqlJsonQueryQuotesBehavior,
-    SqlJsonQueryWrapperBehavior
-}
+import sqala.ast.expr.{SqlJsonOutputFormat, SqlJsonQueryQuotesBehavior, SqlJsonQueryWrapperBehavior}
 import sqala.metadata.AsSqlExpr
 import sqala.static.dsl.table.*
 
